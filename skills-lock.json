@@ -1,0 +1,12 @@
+{
+  "version": 2,
+  "skills": {
+    "compose-animation": {
+      "source": "piyushverma0/android-agent-skills",
+      "commit": "bb5b81ed474a40e5aad0d8a1115044af963a0ea9",
+      "sourceType": "github",
+      "skillPath": "skills/compose-animation/SKILL.md",
+      "computedHash": "6d321a7032e9eaac1e3385dd65036d77d8420ce175748d1b9aada314fc91b2bc"
+    }
+  }
+}

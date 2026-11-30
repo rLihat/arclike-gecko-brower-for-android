@@ -18,3 +18,6 @@ Thumbs.db
 
 # Tooling
 node_modules/
+
+# Local-only agent skill with no stated license (do not commit Compose Expert)
+.opencode/skills/compose-expert/
