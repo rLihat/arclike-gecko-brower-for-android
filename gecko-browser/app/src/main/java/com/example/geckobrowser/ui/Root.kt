@@ -689,16 +689,6 @@ private fun ChromeOverlay(
         val imeDp = with(density) { WindowInsets.ime.getBottom(this).toDp() }
         val overlay = vm.overlay
         val open = overlay in sheetOverlays
-        // Only the bottom-sheet pages move with the keyboard; full pages stay put.
-        val sheetLift = if (overlay == Overlay.Search) imeDp else 0.dp
-        val fullHeight = overlay == Overlay.Settings || overlay == Overlay.SiteSettings ||
-            overlay == Overlay.Account || overlay == Overlay.Downloads ||
-            overlay == Overlay.Extensions || overlay == Overlay.ExtensionDetails ||
-            overlay == Overlay.ExtensionPopup || overlay == Overlay.History ||
-            overlay == Overlay.Translate || overlay == Overlay.Passwords ||
-            overlay == Overlay.About || overlay == Overlay.ReleaseNotes ||
-            // v5: expanding the space card grows the sheet to fill the screen.
-            (overlay == Overlay.Search && vm.searchExpanded)
 
         var lastSheet by remember { mutableStateOf(Overlay.Menu) }
         if (open) lastSheet = overlay
@@ -712,6 +702,18 @@ private fun ChromeOverlay(
         // drives sheetProgress. Use the last sheet while closing so `to` doesn't
         // snap back to the pill before progress has animated down to 0.
         val activeSheet = if (open) overlay else (scrubTarget ?: lastSheet)
+
+        // Only the bottom-sheet pages move with the keyboard; full pages stay put.
+        val sheetLift = if (activeSheet == Overlay.Search) imeDp else 0.dp
+        val fullHeight = activeSheet == Overlay.Settings || activeSheet == Overlay.SiteSettings ||
+            activeSheet == Overlay.Account || activeSheet == Overlay.Downloads ||
+            activeSheet == Overlay.Extensions || activeSheet == Overlay.ExtensionDetails ||
+            activeSheet == Overlay.ExtensionPopup || activeSheet == Overlay.History ||
+            activeSheet == Overlay.Translate || activeSheet == Overlay.Passwords ||
+            activeSheet == Overlay.About || activeSheet == Overlay.ReleaseNotes ||
+            // v5: expanding the space card grows the sheet to fill the screen.
+            (activeSheet == Overlay.Search && vm.searchExpanded)
+
         val sheetFullHeight = activeSheet == Overlay.Settings ||
             activeSheet == Overlay.SiteSettings || activeSheet == Overlay.Account ||
             activeSheet == Overlay.Downloads || activeSheet == Overlay.Extensions ||
@@ -996,7 +998,7 @@ private fun ChromeOverlay(
                     // menu/search sheets do this; a live popup must not be
                     // composited with alpha.
                     .then(
-                        if (lastSheet == Overlay.Menu || lastSheet == Overlay.Search) {
+                        if (activeSheet == Overlay.Menu || activeSheet == Overlay.Search) {
                             Modifier.graphicsLayer { alpha = sheetHandoverAlpha(sheetProgress.value) }
                         } else {
                             Modifier
@@ -1024,13 +1026,13 @@ private fun ChromeOverlay(
                 // the window keeps the live, sharp page. Without a snapshot the
                 // panel must still be opaque: a translucent tint over the live
                 // page turned the sheet's text into a layer cake.
-                if (lastSheet in dragDismissSheets && open && !vm.clearAllPrompt) {
+                if (activeSheet in dragDismissSheets && open && !vm.clearAllPrompt) {
                     Box(
                         Modifier
                             .align(Alignment.TopCenter)
                             .fillMaxWidth()
                             .height(28.dp)
-                            .pointerInput(lastSheet, open) {
+                            .pointerInput(activeSheet, open) {
                                 val tracker = VelocityTracker()
                                 var dyPx = 0f
                                 detectVerticalDragGestures(
@@ -1067,7 +1069,7 @@ private fun ChromeOverlay(
                                     },
                                 ) { change, dragAmount ->
                                     if (!open) return@detectVerticalDragGestures
-                                    dyPx += dragAmount.y
+                                    dyPx += dragAmount
                                     tracker.addPosition(change.uptimeMillis, change.position)
                                     sheetScope.launch {
                                         sheetProgress.snapTo(sheetScrubProgress(dyPx, sheetDragPx))
@@ -1076,7 +1078,7 @@ private fun ChromeOverlay(
                             },
                     )
                 }
-                if (frostOn && lastSheet in frostedSheets) {
+                if (frostOn && activeSheet in frostedSheets) {
                     val frozen = backdrop
                     if (frozen != null) {
                         Image(
@@ -1097,7 +1099,7 @@ private fun ChromeOverlay(
                         .graphicsLayer {
                             // A live GeckoView popup must not be composited with
                             // alpha/translation — Fenix shows it as a flat fragment.
-                            alpha = if (lastSheet == Overlay.ExtensionPopup) 1f else contentAlpha
+                            alpha = if (activeSheet == Overlay.ExtensionPopup) 1f else contentAlpha
                             translationY = if (rises) contentRise.toPx() else 0f
                         },
                 ) {
@@ -3104,7 +3106,7 @@ private fun BoxScope.NavPill(
         label = "pillStroke",
     )
 
-    if (homeAlpha > 0.001f || scrubEnabled) {
+    if (homeAlpha > 0.001f) {
         Box(
             Modifier
                 .align(Alignment.BottomCenter)
