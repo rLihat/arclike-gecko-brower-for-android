@@ -2969,8 +2969,13 @@ private fun BoxScope.NavPill(
                 )
             }
             // No tween: spring-driven swap. No layout/position change; pill icon
-            // set handoff uses the same spring token as other motion.
-            Crossfade(targetState = mode, animationSpec = fastSpring(reduceMotion), label = "pillSet") { m ->
+            // set handoff uses the same spring token as other motion. Crossfade
+            // needs a FiniteAnimationSpec; reduced motion -> snap.
+            Crossfade(
+                targetState = mode,
+                animationSpec = if (reduceMotion) androidx.compose.animation.core.snap<Float>() else fastSpring(),
+                label = "pillSet",
+            ) { m ->
                 when (m) {
                     PillMode.Search -> Box(
                         Modifier
