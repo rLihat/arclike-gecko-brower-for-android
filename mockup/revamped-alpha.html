@@ -52,6 +52,10 @@
   .slider{height:8px;border-radius:99px;background:linear-gradient(90deg,transparent,var(--accent));margin:10px 0}
   .gridicons{display:grid;grid-template-columns:repeat(8,1fr);gap:6px;max-height:190px;overflow:auto}
   .cell{aspect-ratio:1;border-radius:9px;background:var(--chip);display:flex;align-items:center;justify-content:center}
+  .spacewrap{position:relative;display:inline-flex}
+  .spacemenu{display:none;position:absolute;top:42px;left:0;z-index:20;min-width:200px;background:var(--surface);border:1px solid var(--hairline);border-radius:14px;box-shadow:var(--shadow);padding:4px}
+  .spacewrap.open .spacemenu{display:block}
+  .spacemenu .row{cursor:pointer}
   .note{margin-top:10px;color:var(--muted);font-size:12px}
   .badge{display:inline-block;padding:3px 8px;border-radius:999px;background:var(--chip);font-size:11px;color:var(--muted)}
   code{background:var(--press);padding:1px 5px;border-radius:5px}
@@ -108,7 +112,16 @@
           <div class="handle"></div>
           <!-- [Icon selector] [Space name] [Theme colour preview] -->
           <div class="row" style="padding:0;gap:8px;align-items:stretch">
-            <button class="icon" title="Icon selector — opens the same picker as folder icons">∅</button>
+            <span class="spacewrap">
+              <button class="icon" title="Spaces — choose a space or create a new one" aria-haspopup="menu">∅</button>
+              <span class="spacemenu" role="menu">
+                <span class="row" role="menuitem"><span class="icon">P</span><span class="title">Personal</span><span class="sub">active</span></span>
+                <span class="row" role="menuitem"><span class="icon">W</span><span class="title">Work</span></span>
+                <span class="row" role="menuitem"><span class="icon">S</span><span class="title">Study</span></span>
+                <span class="row" role="menuitem" style="border-top:1px solid var(--hairline);margin-top:4px;padding-top:8px"><span class="icon">＋</span><span class="title">Create new space</span></span>
+                <span class="row" role="menuitem"><span class="icon zen">∅</span><span class="title">Choose icon…</span><span class="sub">Zen picker</span></span>
+              </span>
+            </span>
             <div class="field" style="flex:1;border:1px solid var(--hairline);background:var(--field)">Space name</div>
             <button title="Theme preview — opens theme editor" style="width:46px;flex:0 0 46px;border-radius:12px;border:1px solid var(--hairline);padding:0;background:linear-gradient(135deg,var(--c1),var(--c2),var(--c3))"></button>
           </div>
@@ -176,6 +189,12 @@
 <script>
   document.getElementById('theme').addEventListener('click', function(){
     document.documentElement.classList.toggle('dark');
+  });
+  document.querySelectorAll('.spacewrap').forEach(function(w){
+    w.querySelector('.icon').addEventListener('click', function(){ w.classList.toggle('open'); });
+  });
+  document.addEventListener('click', function(e){
+    document.querySelectorAll('.spacewrap.open').forEach(function(w){ if(!w.contains(e.target)) w.classList.remove('open'); });
   });
   if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
     document.documentElement.classList.add('dark');
