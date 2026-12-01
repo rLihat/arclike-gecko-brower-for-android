@@ -577,6 +577,27 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         persistSpaces()
     }
 
+    /** Full space theme: 1–3 stops, angle, blur, grain, preset. */
+    fun updateSpaceTheme(
+        id: UUID,
+        colorA: Long,
+        colorB: Long,
+        colorC: Long? = null,
+        gradientAngle: Float = 0f,
+        blur: Float = 0f,
+        grain: Float = 0f,
+        themePreset: String? = null,
+    ) {
+        spaces = spaces.map { s ->
+            if (s.id == id) s.copy(
+                colorA = colorA, colorB = colorB, colorC = colorC,
+                gradientAngle = gradientAngle, blur = blur, grain = grain,
+                themePreset = themePreset, updatedAt = System.currentTimeMillis(),
+            ) else s
+        }
+        persistSpaces()
+    }
+
     /** Toggles whether a space's pins are shown in the expanded list. */
     fun toggleSpaceCollapsed(id: UUID) {
         spaces = spaces.map { if (it.id == id) it.copy(collapsed = !it.collapsed) else it }

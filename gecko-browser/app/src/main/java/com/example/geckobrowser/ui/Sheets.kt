@@ -1,5 +1,7 @@
 ﻿package com.example.geckobrowser.ui
 
+import androidx.activity.BackEventCompat
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateDpAsState
@@ -22,6 +24,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.offset
@@ -1134,6 +1137,16 @@ private fun SpaceManager(
     var containerExpanded by remember { mutableStateOf(false) }
     var cA by remember { mutableLongStateOf(selected?.colorA ?: DEFAULT_SPACE_C1) }
     var cB by remember { mutableLongStateOf(selected?.colorB ?: DEFAULT_SPACE_C2) }
+    var cC by remember { mutableStateOf(selected?.colorC) }
+    var showIconPicker by remember { mutableStateOf(false) }
+    var showThemeEditor by remember { mutableStateOf(false) }
+    var dragOffsetY by remember { mutableStateOf(0.dp) }
+    PredictiveBackHandler(enabled = true) { progress: kotlinx.coroutines.flow.Flow<BackEventCompat> ->
+        try {
+            progress.collect { }
+            onDismiss()
+        } catch (e: kotlin.coroutines.cancellation.CancellationException) { throw e }
+    }
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -1149,6 +1162,7 @@ private fun SpaceManager(
             Column(
                 Modifier
                     .fillMaxWidth()
+                    .offset(y = dragOffsetY)
                     .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
                     .background(c.sheet)
                     .verticalScroll(rememberScrollState())
@@ -1159,7 +1173,19 @@ private fun SpaceManager(
                         .align(Alignment.CenterHorizontally)
                         .size(36.dp, 4.dp)
                         .clip(RoundedCornerShape(3.dp))
-                        .background(c.muted.copy(alpha = 0.45f)),
+                        .background(c.muted.copy(alpha = 0.45f))
+                        .pointerInput(Unit) {
+                            detectVerticalDragGestures(
+                                onDragEnd = {
+                                    if (dragOffsetY >= 110.dp) onDismiss()
+                                    dragOffsetY = 0.dp
+                                },
+                                onDragCancel = { dragOffsetY = 0.dp },
+                            ) { _, dragAmount ->
+                                val d = this.density
+                                dragOffsetY = with(d) { (dragOffsetY.toPx() + dragAmount).coerceAtLeast(0f).toDp() }
+                            }
+                        },
                 )
                 Spacer(Modifier.height(12.dp))
                 Text(
@@ -1186,20 +1212,15 @@ private fun SpaceManager(
                     }
                 }
                 Spacer(Modifier.height(12.dp))
-                // Name field with its brush button in one row (mockup v5).
+                // [Icon selector] [Space name] [Theme colour preview]
                 Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(c.chip)
-                        .padding(4.dp),
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                        .background(c.chip).padding(4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(
-                        Modifier
-                            .size(36.dp)
-                            .clip(RoundedCornerShape(9.dp))
-                            .background(c.sheet),
+                        Modifier.size(36.dp).clip(RoundedCornerShape(9.dp)).background(c.sheet)
+                            .clickable { showIconPicker = true },
                         contentAlignment = Alignment.Center,
                     ) { SpaceIconView(icon, selected?.emoji, c.accent, 18.dp) }
                     Spacer(Modifier.width(6.dp))
@@ -1211,43 +1232,51 @@ private fun SpaceManager(
                         cursorBrush = SolidColor(c.accent),
                         modifier = Modifier.weight(1f).padding(end = 6.dp),
                     )
-                }
-                Spacer(Modifier.height(12.dp))
-                Text("Icon", color = c.muted, fontSize = 11.5.sp)
-                Row(
-                    Modifier.fillMaxWidth().padding(top = 6.dp)
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    // No-icon option first (Zen `allowNone`); name then occupies the space.
-                    run {
-                        val on = icon == com.example.geckobrowser.SpaceIconNone
-                        Box(
-                            Modifier
-                                .size(34.dp)
-                                .clip(RoundedCornerShape(9.dp))
-                                .background(if (on) c.chipStrong else c.chip)
-                                .border(2.dp, if (on) c.accent else Color.Transparent, RoundedCornerShape(9.dp))
-                                .clickable { icon = com.example.geckobrowser.SpaceIconNone },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            androidx.compose.material3.Text(
-                                "∅", color = if (on) c.accent else c.muted, fontSize = 14.sp,
+                    Spacer(Modifier.width(6.dp))
+                    Box(
+                        Modifier.size(36.dp).clip(RoundedCornerShape(9.dp))
+                            .background(
+                                Brush.horizontalGradient(
+                                    listOfNotNull(Color(cA), Color(cB), cC?.let { Color(it) })
+                                )
                             )
-                        }
-                    }
-                    SpaceIcons.forEach { key ->
-                        val on = key == icon
-                        Box(
-                            Modifier
-                                .size(34.dp)
-                                .clip(RoundedCornerShape(9.dp))
-                                .background(if (on) c.chipStrong else c.chip)
-                                .border(2.dp, if (on) c.accent else Color.Transparent, RoundedCornerShape(9.dp))
-                                .clickable { icon = key },
-                            contentAlignment = Alignment.Center,
-                        ) { SpaceIconView(key, null, if (on) c.accent else c.muted, 16.dp) }
-                    }
+                            .clickable { showThemeEditor = true },
+                    )
+                }
+                if (showIconPicker) {
+                    androidx.compose.material3.AlertDialog(
+                        onDismissRequest = { showIconPicker = false },
+                        title = { androidx.compose.material3.Text("Icon") },
+                        text = {
+                            Column(
+                                Modifier.fillMaxWidth().height(240.dp).verticalScroll(rememberScrollState()),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                run {
+                                    val on = icon == com.example.geckobrowser.SpaceIconNone
+                                    Row(
+                                        Modifier.fillMaxWidth().clip(RoundedCornerShape(9.dp))
+                                            .background(if (on) c.chipStrong else c.chip)
+                                            .clickable { icon = com.example.geckobrowser.SpaceIconNone; showIconPicker = false }
+                                            .padding(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) { androidx.compose.material3.Text("∅ No icon", color = c.text) }
+                                }
+                                com.example.geckobrowser.SpaceIcons.chunked(5).forEach { row ->
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        row.forEach { key ->
+                                            Box(
+                                                Modifier.size(34.dp).clip(RoundedCornerShape(9.dp))
+                                                    .background(c.chip).clickable { icon = key; showIconPicker = false },
+                                                contentAlignment = Alignment.Center,
+                                            ) { SpaceIconView(key, null, c.muted, 16.dp) }
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                        confirmButton = {},
+                    )
                 }
                 Spacer(Modifier.height(10.dp))
                 Text("Container", color = c.muted, fontSize = 11.5.sp)
@@ -1306,19 +1335,18 @@ private fun SpaceManager(
                     }
                 }
                 Spacer(Modifier.height(10.dp))
-                Text("Colour", color = c.muted, fontSize = 11.5.sp)
-                Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    SpacePalettes.take(7).forEach { p ->
-                        val on = p.c1 == cA && p.c2 == cB
-                        Box(
-                            Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .background(Brush.horizontalGradient(listOf(Color(p.c1), Color(p.c2))))
-                                .border(2.dp, if (on) c.accent else Color.Transparent, CircleShape)
-                                .clickable { cA = p.c1; cB = p.c2 },
-                        )
-                    }
+                if (showThemeEditor) {
+                    ThemeEditorDialog(
+                        cA = cA, cB = cB, cC = cC,
+                        onApply = { a, b, cc, angle, blur, grain, preset ->
+                            cA = a; cB = b; cC = cc
+                            if (selected != null) {
+                                vm.updateSpaceTheme(selected.id, a, b, cc, angle, blur, grain, preset)
+                            }
+                            showThemeEditor = false
+                        },
+                        onDismiss = { showThemeEditor = false },
+                    )
                 }
                 Spacer(Modifier.height(16.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1359,6 +1387,85 @@ private fun SpaceManager(
             }
         }
     }
+}
+
+/** Theme editor: 1–3 stops, angle, blur, grain, presets. Spring dismiss. */
+@Composable
+private fun ThemeEditorDialog(
+    cA: Long,
+    cB: Long,
+    cC: Long?,
+    onApply: (Long, Long, Long?, Float, Float, Float, String?) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val c = LocalArc.current
+    var a by remember { mutableLongStateOf(cA) }
+    var b by remember { mutableLongStateOf(cB) }
+    var cc by remember { mutableStateOf(cC) }
+    var angle by remember { mutableStateOf(0f) }
+    var blur by remember { mutableStateOf(0f) }
+    var grain by remember { mutableStateOf(0f) }
+    var preset by remember { mutableStateOf<String?>(null) }
+    var dragOffsetY by remember { mutableStateOf(0.dp) }
+    PredictiveBackHandler(enabled = true) { progress: kotlinx.coroutines.flow.Flow<BackEventCompat> ->
+        try { progress.collect { }; onDismiss() } catch (e: kotlin.coroutines.cancellation.CancellationException) { throw e }
+    }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { androidx.compose.material3.Text("Theme") },
+        text = {
+            Column(
+                Modifier.fillMaxWidth().offset(y = dragOffsetY).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Box(
+                    Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(14.dp))
+                        .background(Brush.horizontalGradient(listOfNotNull(Color(a), Color(b), cc?.let { Color(it) })))
+                        .pointerInput(Unit) {
+                            detectVerticalDragGestures(
+                                onDragEnd = { if (dragOffsetY >= 110.dp) onDismiss(); dragOffsetY = 0.dp },
+                                onDragCancel = { dragOffsetY = 0.dp },
+                            ) { _, dragAmount ->
+                                val d = this.density
+                                dragOffsetY = with(d) { (dragOffsetY.toPx() + dragAmount).coerceAtLeast(0f).toDp() }
+                            }
+                        },
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    listOf(a, b, cc).forEachIndexed { i, col ->
+                        Box(
+                            Modifier.size(30.dp).clip(CircleShape)
+                                .background(if (col != null) Color(col) else c.chip)
+                                .border(2.dp, c.accent, CircleShape),
+                        )
+                        if (i == 1 && cc == null) {
+                            Box(Modifier.size(30.dp).clip(CircleShape).background(c.chip).clickable { cc = cB },
+                                contentAlignment = Alignment.Center) { androidx.compose.material3.Text("+", color = c.text) }
+                        }
+                    }
+                }
+                androidx.compose.material3.Text("Gradient angle", color = c.muted, fontSize = 11.5.sp)
+                androidx.compose.material3.Slider(value = angle, onValueChange = { angle = it }, valueRange = 0f..360f)
+                androidx.compose.material3.Text("Blur", color = c.muted, fontSize = 11.5.sp)
+                androidx.compose.material3.Slider(value = blur, onValueChange = { blur = it }, valueRange = 0f..1f)
+                androidx.compose.material3.Text("Film grain", color = c.muted, fontSize = 11.5.sp)
+                androidx.compose.material3.Slider(value = grain, onValueChange = { grain = it }, valueRange = 0f..1f)
+                androidx.compose.material3.Text("Presets", color = c.muted, fontSize = 11.5.sp)
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SpacePalettes.forEach { p ->
+                        Box(
+                            Modifier.size(34.dp).clip(CircleShape)
+                                .background(Brush.horizontalGradient(listOf(Color(p.c1), Color(p.c2))))
+                                .border(2.dp, if (preset == p.name) c.accent else Color.Transparent, CircleShape)
+                                .clickable { a = p.c1; b = p.c2; preset = p.name },
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = { onApply(a, b, cc, angle, blur, grain, preset) }) { androidx.compose.material3.Text("Apply") } },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { androidx.compose.material3.Text("Cancel") } },
+    )
 }
 
 @Composable
