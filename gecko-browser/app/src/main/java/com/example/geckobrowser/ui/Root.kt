@@ -657,9 +657,9 @@ private val sheetOverlays = setOf(
     Overlay.Translate, Overlay.Passwords, Overlay.About, Overlay.ExtensionMenu, Overlay.ReleaseNotes,
 )
 
-/** Bottom sheets whose background is frosted from the live page. */
+/** Sheets whose background is frosted from the live page. */
 private val frostedSheets = setOf(
-    Overlay.Search, Overlay.Menu, Overlay.ExtensionMenu,
+    Overlay.Search, Overlay.Menu, Overlay.ExtensionMenu, Overlay.SiteSettings,
 )
 
 /** Sheets that can be dragged DOWNWARD to dismiss; content doesn't reflow. */
