@@ -88,6 +88,7 @@ fun TabSwitcher(
     frost: ImageBitmap? = null,
 ) {
     val c = LocalArc.current
+    val reduceMotion = rememberReduceMotion()
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     val tabs = vm.tabs
     val state = rememberLazyListState()
@@ -102,10 +103,7 @@ fun TabSwitcher(
     LaunchedEffect(animKey) {
         if (animKey == 0) return@LaunchedEffect
         focusAnim.snapTo(0f)
-        focusAnim.animateTo(
-            1f,
-            tween(620, easing = androidx.compose.animation.core.CubicBezierEasing(0.25f, 0.8f, 0.25f, 1f)),
-        )
+        focusAnim.animateTo(1f, spatialSpring(reduceMotion))
     }
     // The view switcher belongs to real pages only, never an empty tab.
     val activeEmpty = vm.activeTab?.isHome != false
@@ -348,12 +346,17 @@ private fun TabCard(
     onSwipeStart: () -> Unit,
 ) {
     val c = LocalArc.current
+    val reduceMotion = rememberReduceMotion()
     val density = LocalDensity.current
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val tabPrivate = vm.isPrivateTab(tab.id)
     var longPressed by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(if (active) 1f else 0.93f, tween(220), label = "cardScale")
+    val scale by animateFloatAsState(
+        if (active) 1f else 0.93f,
+        fastSpring(reduceMotion),
+        label = "cardScale",
+    )
     val baseAlpha by animateFloatAsState(if (active) 1f else 0.68f, tween(220), label = "cardAlpha")
     // Drag tracking for the two vertical card gestures: up dismisses, down
     // focuses the tab (the same result as a tap).
@@ -410,7 +413,7 @@ private fun TabCard(
                             drag <= -threshold -> scope.launch {
                                 // Let the card lift away, then let the row close
                                 // the gap by removing the tab.
-                                dismiss.animateTo(1f, tween(260))
+                                dismiss.animateTo(1f, fastSpring(reduceMotion))
                                 onClose()
                                 // Only after the card is actually gone.
                                 vm.showClearAllPrompt()
