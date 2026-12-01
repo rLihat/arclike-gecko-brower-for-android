@@ -51,6 +51,6 @@ class MotionTest {
         assertTrue(spatialSpring(reduceMotion = true) is androidx.compose.animation.core.SnapSpec)
         assertTrue(fastSpring(reduceMotion = true) is androidx.compose.animation.core.SnapSpec)
         assertTrue(fadeSpec(reduceMotion = true) is androidx.compose.animation.core.SnapSpec)
-        assertEquals(snap(), spatialSpring(reduceMotion = true))
+        assertEquals(snap<Float>(), spatialSpring(reduceMotion = true))
     }
 }
