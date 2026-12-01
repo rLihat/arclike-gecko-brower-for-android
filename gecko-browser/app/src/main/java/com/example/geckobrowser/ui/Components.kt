@@ -18,8 +18,11 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-// Same package: Motion.kt helpers (spatialSpec, fadeSpec, spatialSpring, fastSpring).
+import androidx.compose.ui.unit.IntOffset
+// Same package: Motion.kt helpers (fadeTween, spatialSpring, fastSpring, Motion).
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -109,14 +112,19 @@ internal val morphEasing = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)
 /** The one enter animation for every popup/banner/pill notification in the app.
  *  Spatial scale/slide use springs; alpha uses a short fade; reduced-motion
  *  snaps. No layout/position/colour change. */
-internal fun popupEnter(reduceMotion: Boolean) = fadeIn(fadeSpec(reduceMotion, 120)) +
-    scaleIn(spatialSpec(reduceMotion, spatialSpring()), initialScale = 0.96f) +
-    slideInVertically(spatialSpec(reduceMotion, spatialSpring())) { it / 6 }
+internal fun popupEnter(reduceMotion: Boolean) =
+    fadeIn(if (reduceMotion) snap<Float>() else fadeTween(120)) +
+        scaleIn(if (reduceMotion) snap<Float>() else spatialSpring(), initialScale = 0.96f) +
+        slideInVertically(
+            animationSpec = if (reduceMotion) snap<IntOffset>()
+            else spring(dampingRatio = Motion.SPATIAL_DAMPING, stiffness = Motion.SPATIAL_STIFFNESS),
+        ) { it / 6 }
 
 /** The one exit animation for every popup/banner/pill notification in the app.
  *  Faster spring scale to 0.96 + fade; reduced-motion snaps. */
-internal fun popupExit(reduceMotion: Boolean) = fadeOut(fadeSpec(reduceMotion, 120)) +
-    scaleOut(fastSpring(reduceMotion), targetScale = 0.96f)
+internal fun popupExit(reduceMotion: Boolean) =
+    fadeOut(if (reduceMotion) snap<Float>() else fadeTween(120)) +
+        scaleOut(if (reduceMotion) snap<Float>() else fastSpring(), targetScale = 0.96f)
 
 /* ------------------------------------------------------------------ icons */
 

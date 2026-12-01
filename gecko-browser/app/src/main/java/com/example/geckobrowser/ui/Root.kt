@@ -2889,11 +2889,19 @@ private fun BoxScope.NavPill(
     val targetX = 0.dp
 
     // Pill states: spring (not tween) for spatial; alpha fade for visibility.
-    // No layout/position/colour change; reduced-motion snap via tokens.
-    val w by animateDpAsState(targetW, spatialSpec(reduceMotion, spatialSpring()), label = "pillW")
-    val h by animateDpAsState(targetH, spatialSpec(reduceMotion, spatialSpring()), label = "pillH")
-    val bottom by animateDpAsState(targetBottom, spatialSpec(reduceMotion, spatialSpring()), label = "pillBottom")
-    val x by animateDpAsState(targetX, spatialSpec(reduceMotion, spatialSpring()), label = "pillX")
+    // No layout/position/colour change; reduced-motion snap via snap<Dp>.
+    // animateDpAsState needs FiniteAnimationSpec<Dp>; spring<Dp> reuses Motion
+    // tokens. No new Motion.kt helper.
+    val pillSpring: androidx.compose.animation.core.FiniteAnimationSpec<androidx.compose.ui.unit.Dp> =
+        if (reduceMotion) androidx.compose.animation.core.snap<androidx.compose.ui.unit.Dp>()
+        else androidx.compose.animation.core.spring(
+            dampingRatio = Motion.SPATIAL_DAMPING,
+            stiffness = Motion.SPATIAL_STIFFNESS,
+        )
+    val w by animateDpAsState(targetW, pillSpring, label = "pillW")
+    val h by animateDpAsState(targetH, pillSpring, label = "pillH")
+    val bottom by animateDpAsState(targetBottom, pillSpring, label = "pillBottom")
+    val x by animateDpAsState(targetX, pillSpring, label = "pillX")
     val alpha by animateFloatAsState(
         if (vm.plusChooserOpen) 0f else (if (visible && !searchMode) 1f else 0f),
         tween(160),
