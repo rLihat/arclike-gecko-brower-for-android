@@ -16,6 +16,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -1008,6 +1009,36 @@ private fun spaceIcon(key: String) = when (key) {
     else -> Ico.plus
 }
 
+/** Renders a space/folder icon: Unicode emoji, Zen MPL-2.0 SVG, or Lucide glyph. */
+@Composable
+private fun SpaceIconView(
+    key: String?,
+    emoji: String?,
+    tint: Color,
+    size: androidx.compose.ui.unit.Dp,
+    fallbackKey: String = "plus",
+) {
+    when {
+        !emoji.isNullOrBlank() -> androidx.compose.material3.Text(
+            emoji!!, color = tint,
+            fontSize = (size.value * 0.8f).sp, maxLines = 1,
+        )
+        key != null && key.endsWith(".svg") ->
+            ZenIcon(key, tint, size, fallback = { Glyph(spaceIcon(fallbackKey), tint, size = size, strokeWidth = 2f) })
+        key != null && key !in com.example.geckobrowser.SpaceIcons && key.isNotBlank() ->
+            androidx.compose.material3.Text(key, color = tint, fontSize = (size.value * 0.8f).sp, maxLines = 1)
+        else -> Glyph(spaceIcon(key ?: fallbackKey), tint, size = size, strokeWidth = 2f)
+    }
+}
+
+/** Per-space gradient (1–3 stops, Zen-style). */
+private fun spaceGradient(space: com.example.geckobrowser.Space): Brush {
+    val colors = buildList {
+        add(Color(space.colorA)); add(Color(space.colorB)); space.colorC?.let { add(Color(it)) }
+    }
+    return Brush.horizontalGradient(colors)
+}
+
 /** 46dp space row: gradient icon disc + name + "pins · open" subtitle + dots + up chevron. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -1049,10 +1080,10 @@ private fun SpaceRow(vm: BrowserViewModel, c: ArcColors, expanded: Boolean, onTo
             Modifier
                 .size(discSize)
                 .clip(RoundedCornerShape(if (expanded) 11.dp else 8.dp))
-                .background(Brush.horizontalGradient(listOf(Color(space.colorA), Color(space.colorB)))),
+                .background(spaceGradient(space)),
             contentAlignment = Alignment.Center,
         ) {
-            Glyph(spaceIcon(space.icon), Color.White, size = 17.dp, strokeWidth = 2f)
+            SpaceIconView(space.icon, space.emoji, Color.White, 17.dp)
         }
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
@@ -1135,14 +1166,14 @@ private fun SpaceManager(
                             Modifier
                                 .size(34.dp)
                                 .clip(RoundedCornerShape(9.dp))
-                                .background(Brush.horizontalGradient(listOf(Color(sp.colorA), Color(sp.colorB))))
+                                .background(spaceGradient(sp))
                                 .border(2.dp, if (on) c.accent else Color.Transparent, RoundedCornerShape(9.dp))
                                 .clickable {
                                     selectedId = sp.id
                                     name = sp.name; icon = sp.icon; container = sp.container; cA = sp.colorA; cB = sp.colorB
                                 },
                             contentAlignment = Alignment.Center,
-                        ) { Glyph(spaceIcon(sp.icon), Color.White, size = 15.dp, strokeWidth = 2f) }
+                        ) { SpaceIconView(sp.icon, sp.emoji, Color.White, 15.dp) }
                     }
                 }
                 Spacer(Modifier.height(12.dp))
@@ -1161,7 +1192,7 @@ private fun SpaceManager(
                             .clip(RoundedCornerShape(9.dp))
                             .background(c.sheet),
                         contentAlignment = Alignment.Center,
-                    ) { Glyph(spaceIcon(icon), c.accent, size = 18.dp, strokeWidth = 2f) }
+                    ) { SpaceIconView(icon, selected?.emoji, c.accent, 18.dp) }
                     Spacer(Modifier.width(6.dp))
                     BasicTextField(
                         value = name,
@@ -1174,8 +1205,12 @@ private fun SpaceManager(
                 }
                 Spacer(Modifier.height(12.dp))
                 Text("Icon", color = c.muted, fontSize = 11.5.sp)
-                Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    SpaceIcons.take(8).forEach { key ->
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 6.dp)
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    SpaceIcons.forEach { key ->
                         val on = key == icon
                         Box(
                             Modifier
@@ -1185,7 +1220,7 @@ private fun SpaceManager(
                                 .border(2.dp, if (on) c.accent else Color.Transparent, RoundedCornerShape(9.dp))
                                 .clickable { icon = key },
                             contentAlignment = Alignment.Center,
-                        ) { Glyph(spaceIcon(key), if (on) c.accent else c.muted, size = 16.dp, strokeWidth = 2f) }
+                        ) { SpaceIconView(key, null, if (on) c.accent else c.muted, 16.dp) }
                     }
                 }
                 Spacer(Modifier.height(10.dp))
@@ -1427,7 +1462,7 @@ private fun PinNodeRow(vm: BrowserViewModel, node: PinNode, c: ArcColors, depth:
                     .sortedBy { it.sortIndex }
                 val rot by animateFloatAsState(if (node.collapsed) 0f else 90f, tween(140), label = "folderChevron")
                 Box(Modifier.size(28.dp).clip(RoundedCornerShape(6.dp)).background(c.chip), contentAlignment = Alignment.Center) {
-                    Glyph(Ico.folder, c.accent, size = 17.dp, strokeWidth = 1.9f)
+                    SpaceIconView(node.icon, null, c.accent, 17.dp, fallbackKey = "folder")
                 }
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
@@ -1474,6 +1509,7 @@ private fun PinContextMenu(
     onRename: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    var showIcons by remember { mutableStateOf(false) }
     Dialog(onDismissRequest = onDismiss) {
         Column(
             Modifier
@@ -1487,9 +1523,38 @@ private fun PinContextMenu(
             MenuItem(c, "Rename") { onRename(); onDismiss() }
             if (node.type == PinType.FOLDER) {
                 MenuItem(c, "New subfolder") { vm.createFolder(node.id); onDismiss() }
+                MenuItem(c, "Set icon…") { showIcons = true }
             }
             MenuItem(c, "Delete", color = c.press) {
                 vm.deletePinNode(node.id); onDismiss()
+            }
+        }
+    }
+    if (showIcons) {
+        Dialog(onDismissRequest = { showIcons = false }) {
+            Column(
+                Modifier.widthIn(max = 260.dp).fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp)).background(c.menuCard).padding(10.dp),
+            ) {
+                Text("Folder icon", color = c.text, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(bottom = 8.dp))
+                androidx.compose.foundation.lazy.LazyVerticalGrid(
+                    columns = androidx.compose.foundation.lazy.GridCells.Fixed(5),
+                    modifier = Modifier.fillMaxWidth().height(200.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    androidx.compose.foundation.lazy.items(com.example.geckobrowser.SpaceIcons) { key ->
+                        Box(
+                            Modifier.size(40.dp).clip(RoundedCornerShape(8.dp))
+                                .clickable { vm.setPinIcon(node.id, key); showIcons = false; onDismiss() },
+                            contentAlignment = Alignment.Center,
+                        ) { SpaceIconView(key, null, c.text, 18.dp, fallbackKey = "folder") }
+                    }
+                }
+                MenuItem(c, "Default folder icon") {
+                    vm.setPinIcon(node.id, null); showIcons = false; onDismiss()
+                }
             }
         }
     }

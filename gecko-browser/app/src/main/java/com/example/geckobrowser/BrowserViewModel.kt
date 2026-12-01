@@ -719,6 +719,14 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         persistPinNodes()
     }
 
+    /** Sets a folder/pin icon (Zen-style; emoji or SVG key), null clears it. */
+    fun setPinIcon(id: UUID, icon: String?) {
+        pinNodes = pinNodes.map {
+            if (it.id == id && it.deletedAt == null) it.copy(icon = icon, updatedAt = System.currentTimeMillis()) else it
+        }
+        persistPinNodes()
+    }
+
     /** Renames a pin node (and folders). */
     fun renamePinNode(id: UUID, title: String) {
         pinNodes = pinNodes.map {
