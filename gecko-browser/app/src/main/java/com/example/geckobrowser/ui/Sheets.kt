@@ -1538,13 +1538,13 @@ private fun PinContextMenu(
             ) {
                 Text("Folder icon", color = c.text, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(bottom = 8.dp))
-                androidx.compose.foundation.lazy.LazyVerticalGrid(
-                    columns = androidx.compose.foundation.lazy.GridCells.Fixed(5),
+                androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+                    columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(5),
                     modifier = Modifier.fillMaxWidth().height(200.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    androidx.compose.foundation.lazy.items(com.example.geckobrowser.SpaceIcons) { key ->
+                    androidx.compose.foundation.lazy.grid.items(com.example.geckobrowser.SpaceIcons) { key ->
                         Box(
                             Modifier.size(40.dp).clip(RoundedCornerShape(8.dp))
                                 .clickable { vm.setPinIcon(node.id, key); showIcons = false; onDismiss() },
