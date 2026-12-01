@@ -326,9 +326,9 @@ fun BrowserApp(
                 if (overlay == Overlay.Tabs) {
                     tabAnim.snapTo(0.92f)
                     tabsVisible = true
-                    tabAnim.animateTo(1f, tween(if (reduceMotion) 0 else 320, easing = morphEasing))
+                    tabAnim.animateTo(1f, spatialSpring(reduceMotion))
                 } else if (tabsVisible) {
-                    tabAnim.animateTo(0.14f, tween(if (reduceMotion) 0 else 400, easing = morphEasing))
+                    tabAnim.animateTo(0.14f, spatialSpring(reduceMotion))
                     tabsVisible = false
                     tabAnim.snapTo(1f)
                 }
@@ -1548,6 +1548,7 @@ private fun BoxScope.DownloadCancelPreview(
     onDonePlayed: () -> Unit,
 ) {
     val c = LocalArc.current
+    val reduceMotion = rememberReduceMotion()
     val shown = progress > 0.02f || done
     if (shown) {
         LaunchedEffect(done) {
@@ -1569,7 +1570,7 @@ private fun BoxScope.DownloadCancelPreview(
     )
     val trashScale by animateFloatAsState(
         if (done) 0.5f else 0.74f + 0.28f * progress,
-        tween(if (done) 220 else 60),
+        fastSpring(reduceMotion),
         label = "trashScale",
     )
     val xAlpha by animateFloatAsState(
@@ -1639,6 +1640,7 @@ private fun BoxScope.DownloadCancelPreview(
 @Composable
 private fun BoxScope.NavNoticeHost(vm: BrowserViewModel) {
     val c = LocalArc.current
+    val reduceMotion = rememberReduceMotion()
     val notice = vm.navNotice
     var last by remember { mutableStateOf<NavNotice?>(null) }
     if (notice != null) last = notice
@@ -1647,10 +1649,10 @@ private fun BoxScope.NavNoticeHost(vm: BrowserViewModel) {
     val appear = remember { Animatable(0f) }
     LaunchedEffect(notice?.at) {
         if (notice == null) {
-            appear.animateTo(0f, tween(140))
+            appear.animateTo(0f, fastSpring(reduceMotion))
         } else {
             appear.snapTo(0f)
-            appear.animateTo(1f, tween(260, easing = morphEasing))
+            appear.animateTo(1f, spatialSpring(reduceMotion))
         }
     }
     if (notice == null && appear.value <= 0.01f) return
