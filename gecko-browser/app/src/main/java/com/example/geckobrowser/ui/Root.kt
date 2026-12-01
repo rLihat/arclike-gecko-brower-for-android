@@ -937,12 +937,17 @@ private fun ChromeOverlay(
                             // Rubber band released: settle back to the open sheet.
                             sheetProgress.animateTo(1f, spatialSpring(reduceMotion))
                         } else if (shouldCloseSheet(p, vDown)) {
-                            sheetProgress.animateTo(
-                                0f,
-                                spatialSpring(reduceMotion),
-                                initialVelocity = -velocityToProgress(vDown, sheetDragPx),
-                            )
-                            vm.closeOverlay()
+                            try {
+                                sheetProgress.animateTo(
+                                    0f,
+                                    spatialSpring(reduceMotion),
+                                    initialVelocity = -velocityToProgress(vDown, sheetDragPx),
+                                )
+                            } finally {
+                                // Close regardless: the settle spring can be
+                                // cancelled by a re-target, it must not eat back.
+                                vm.closeOverlay()
+                            }
                         } else {
                             sheetProgress.animateTo(
                                 1f,
@@ -1250,8 +1255,13 @@ private fun ChromeOverlay(
                         // preview. Clearing the target first would hide the
                         // sheet while p is still > 0.
                         sheetScope.launch {
-                            sheetProgress.animateTo(0f, spatialSpring(reduceMotion))
-                            scrubTarget = null
+                            try {
+                                sheetProgress.animateTo(0f, spatialSpring(reduceMotion))
+                            } finally {
+                                // Always clear the preview, or the sheet would
+                                // stay mounted with no one owning `p`.
+                                scrubTarget = null
+                            }
                         }
                     }
                 },
