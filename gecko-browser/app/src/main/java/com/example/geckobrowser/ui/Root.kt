@@ -232,10 +232,7 @@ fun BrowserApp(
         }
         LaunchedEffect(vm.loadZoomEnd) {
             if (vm.loadZoomEnd > 0) {
-                pageScale.animateTo(
-                    1f,
-                    tween(if (reduceMotion) 0 else 420, easing = morphEasing),
-                )
+                pageScale.animateTo(1f, spatialSpring(reduceMotion))
             }
         }
 
@@ -248,7 +245,7 @@ fun BrowserApp(
             // grows back out of it when a tab is picked.
             val flip by animateFloatAsState(
                 if (overlay == Overlay.Tabs) 0.9f else 1f,
-                tween(260, easing = morphEasing),
+                spatialSpring(reduceMotion),
                 label = "flipScale",
             )
             val flipAlpha by animateFloatAsState(
@@ -268,7 +265,7 @@ fun BrowserApp(
             LaunchedEffect(tabSwitch) {
                 if (tabSwitch == null) return@LaunchedEffect
                 if (vm.hapticFeedback) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                pageSlide.animateTo(0f, tween(if (reduceMotion) 0 else 320, easing = morphEasing))
+                pageSlide.animateTo(0f, spatialSpring(reduceMotion))
                 vm.consumeTabSwitch()
             }
             Box(
@@ -360,12 +357,12 @@ fun BrowserApp(
             LaunchedEffect(immBanner) {
                 if (immBanner) {
                     immAppear.snapTo(0f)
-                    immAppear.animateTo(1f, tween(260, easing = morphEasing))
+                    immAppear.animateTo(1f, spatialSpring(reduceMotion))
                     delay(1800)
-                    immAppear.animateTo(0f, tween(140))
+                    immAppear.animateTo(0f, spatialSpring(reduceMotion))
                     immBanner = false
                 } else {
-                    immAppear.animateTo(0f, tween(140))
+                    immAppear.animateTo(0f, spatialSpring(reduceMotion))
                 }
             }
             if (immAppear.value > 0.01f) {
