@@ -23,6 +23,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -63,6 +65,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -89,7 +92,12 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -106,6 +114,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -694,10 +703,15 @@ private fun ChromeOverlay(
         var lastSheet by remember { mutableStateOf(Overlay.Menu) }
         if (open) lastSheet = overlay
 
+        // Pill drag-up preview: the finger owns `sheetProgress` and previews the
+        // surface it will open without flipping `vm.overlay` until release
+        // commits. Null means no drag is in flight.
+        var scrubTarget by remember { mutableStateOf<Overlay?>(null) }
+
         // Sheet rect ("to" of the morph) is independent of `open`; `open` only
         // drives sheetProgress. Use the last sheet while closing so `to` doesn't
         // snap back to the pill before progress has animated down to 0.
-        val activeSheet = if (open) overlay else lastSheet
+        val activeSheet = if (open) overlay else (scrubTarget ?: lastSheet)
         val sheetFullHeight = activeSheet == Overlay.Settings ||
             activeSheet == Overlay.SiteSettings || activeSheet == Overlay.Account ||
             activeSheet == Overlay.Downloads || activeSheet == Overlay.Extensions ||
@@ -728,6 +742,9 @@ private fun ChromeOverlay(
         }
 
         var panelVisible by remember { mutableStateOf(false) }
+        // The sheet is mounted while open, while it collapses, and while a pill
+        // drag previews it (the finger owns p, so `open` is still false).
+        val showPanel = open || panelVisible || scrubTarget != null
         // ONE progress float per overlay morph: 0f = collapsed pill, 1f = open
         // sheet. Width/height/bottom/corner-radii/scrim/content-alpha/rise are
         // all lerp()'d from this single value; gestures read & write it. Springs
@@ -736,6 +753,8 @@ private fun ChromeOverlay(
         // full-height screen back to Menu while `open` stays true; without
         // re-keying, sheetProgress could be left at 0 and hide menu content.
         LaunchedEffect(open, activeSheet) {
+            // A pill drag owns `p` while the finger is down; release decides.
+            if (scrubTarget != null) return@LaunchedEffect
             if (open) {
                 panelVisible = true
                 sheetProgress.animateTo(1f, spatialSpring(reduceMotion))
@@ -772,8 +791,9 @@ private fun ChromeOverlay(
         // Only capture frost once the page has finished loading, otherwise the
         // snapshot is a blank/partial frame and the blur is inconsistent.
         val pageReady = pageLive && vm.activeTab?.isLoading != true
-        LaunchedEffect(open, overlay, pageReady) {
-            if (!open) {
+        LaunchedEffect(open, activeSheet, pageReady, scrubTarget) {
+            val active = open || scrubTarget != null
+            if (!active) {
                 delay(470)
                 backdrop = null
                 backdropFor = null
@@ -782,8 +802,8 @@ private fun ChromeOverlay(
                 return@LaunchedEffect
             }
             searchSettled = false
-            val frost = frostOn && overlay in frostedSheets
-            val stale = backdrop == null || backdropFor != overlay
+            val frost = frostOn && activeSheet in frostedSheets
+            val stale = backdrop == null || backdropFor != activeSheet
             // Page-surface captures are safe even while another panel is up:
             // they read the page layer, not the window. Home uses a window
             // capture, so it still waits for the panel to be gone.
@@ -802,13 +822,13 @@ private fun ChromeOverlay(
                         with(density) { (screenH - sheetLift).toPx() }.toInt(),
                     )
                     backdrop = captureFrost(window, pageLive, panelRect)
-                    backdropFor = overlay
+                    backdropFor = activeSheet
                 }
             } else if (!frost) {
                 backdrop = null
                 backdropFor = null
             }
-            if (overlay == Overlay.Search) {
+            if (activeSheet == Overlay.Search) {
                 delay(420)
                 if (open) searchSettled = true
             }
@@ -819,7 +839,7 @@ private fun ChromeOverlay(
         var cancelProgress by remember { mutableFloatStateOf(0f) }
         var cancelDone by remember { mutableStateOf(false) }
 
-        val content: @Composable () -> Unit = when (lastSheet) {
+        val content: @Composable () -> Unit = when (activeSheet) {
             Overlay.Search -> ({
                 SearchSheet(
                     vm,
@@ -871,12 +891,67 @@ private fun ChromeOverlay(
         // The panel content rises 26dp -> 0 over the same sheetProgress staging
         // (fades in ~0.5..0.9, rises over the same range). No separate timing,
         // no text-size animation. The full-page settings views skip the lift.
-        val rises = lastSheet == Overlay.Search || lastSheet == Overlay.Menu
+        val rises = activeSheet == Overlay.Search || activeSheet == Overlay.Menu
 
-        // Drag-to-dismiss: downward only, whole sheet translates, content stays put.
-        var dragOffsetY by remember { mutableStateOf(0.dp) }
+        // Drag-to-dismiss: a downward drag on the handle (or the top of a list
+        // via nestedScroll) writes the SAME p as the morph; upward rubber-bands
+        // to +0.04. Release settles to 0 (close) or 1 (stay).
+        val sheetDragPx = with(density) { 240.dp.toPx() }
+        val sheetScope = rememberCoroutineScope()
+        val sheetNested = remember(sheetDragPx, open) {
+            object : NestedScrollConnection {
+                var dyPx = 0f
+                override fun onPostScroll(
+                    consumed: Offset,
+                    available: Offset,
+                    source: NestedScrollSource,
+                ): Offset {
+                    if (source != NestedScrollSource.Drag || !open) return Offset.Zero
+                    // Down from the top of the list closes; up from the settled
+                    // sheet rubber-bands, but never while a close is in flight.
+                    if (available.y <= 0f && sheetProgress.value < 0.999f) {
+                        return Offset.Zero
+                    }
+                    dyPx += available.y
+                    sheetScope.launch {
+                        sheetProgress.snapTo(sheetScrubProgress(dyPx, sheetDragPx))
+                    }
+                    return Offset(0f, available.y)
+                }
 
-        if (panelVisible) {
+                override suspend fun onPreFling(available: Velocity): Velocity {
+                    if (!open || dyPx == 0f) return Velocity.Zero
+                    val vDown = available.y
+                    val p = sheetProgress.value
+                    if (dyPx < 0f) {
+                        // Rubber band released: settle back to the open sheet.
+                        sheetProgress.animateTo(1f, spatialSpring(reduceMotion))
+                    } else if (shouldCloseSheet(p, vDown)) {
+                        sheetProgress.animateTo(
+                            0f,
+                            spatialSpring(reduceMotion),
+                            initialVelocity = -velocityToProgress(vDown, sheetDragPx),
+                        )
+                        vm.closeOverlay()
+                    } else {
+                        sheetProgress.animateTo(
+                            1f,
+                            spatialSpring(reduceMotion),
+                            initialVelocity = -velocityToProgress(vDown, sheetDragPx),
+                        )
+                    }
+                    dyPx = 0f
+                    return available
+                }
+
+                override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                    dyPx = 0f
+                    return Velocity.Zero
+                }
+            }
+        }
+
+        if (showPanel) {
             // ONE progress float. `from` = the pill's current bounds
             // (~70% width, 58dp tall, 18dp from bottom, 29dp corners);
             // `to` = the open sheet's bounds. w/h/bottom/radii/scrim/alpha/rise
@@ -915,7 +990,6 @@ private fun ChromeOverlay(
                     .padding(bottom = bottom)
                     .width(w)
                     .height(h)
-                    .offset(y = if (lastSheet in dragDismissSheets) dragOffsetY else 0.dp)
                     .clip(RoundedCornerShape(topR, topR, bottomR, bottomR))
                     // Glass hands over to the pill over the last quarter of the
                     // collapse, so closing never pops the sheet away. Only the
@@ -935,12 +1009,12 @@ private fun ChromeOverlay(
                     .background(
                         when {
                             c.oled && !frostOn && !fullHeight -> Color.Black
-                            lastSheet in frostedSheets && frostOn -> Color.Transparent
-                            lastSheet in frostedSheets -> c.sheet
-                            lastSheet == Overlay.ExtensionMenu -> c.sheetSoft
-                            lastSheet == Overlay.Downloads || lastSheet == Overlay.History ||
-                                lastSheet == Overlay.Translate || lastSheet == Overlay.Passwords ||
-                                lastSheet == Overlay.About || lastSheet == Overlay.ReleaseNotes -> c.settingsBg
+                            activeSheet in frostedSheets && frostOn -> Color.Transparent
+                            activeSheet in frostedSheets -> c.sheet
+                            activeSheet == Overlay.ExtensionMenu -> c.sheetSoft
+                            activeSheet == Overlay.Downloads || activeSheet == Overlay.History ||
+                                activeSheet == Overlay.Translate || activeSheet == Overlay.Passwords ||
+                                activeSheet == Overlay.About || activeSheet == Overlay.ReleaseNotes -> c.settingsBg
                             else -> c.surface
                         }
                     ),
@@ -957,17 +1031,46 @@ private fun ChromeOverlay(
                             .fillMaxWidth()
                             .height(28.dp)
                             .pointerInput(lastSheet, open) {
+                                val tracker = VelocityTracker()
+                                var dyPx = 0f
                                 detectVerticalDragGestures(
-                                    onDragEnd = {
-                                        if (dragOffsetY >= 110.dp) vm.closeOverlay()
-                                        dragOffsetY = 0.dp
+                                    onDragStart = {
+                                        dyPx = 0f
+                                        tracker.resetTracking()
                                     },
-                                    onDragCancel = { dragOffsetY = 0.dp },
-                                ) { _, dragAmount ->
+                                    onDragEnd = {
+                                        val vDown = tracker.calculateVelocity().y
+                                        val p = sheetProgress.value
+                                        if (shouldCloseSheet(p, vDown)) {
+                                            sheetScope.launch {
+                                                sheetProgress.animateTo(
+                                                    0f,
+                                                    spatialSpring(reduceMotion),
+                                                    initialVelocity = -velocityToProgress(vDown, sheetDragPx),
+                                                )
+                                                vm.closeOverlay()
+                                            }
+                                        } else {
+                                            sheetScope.launch {
+                                                sheetProgress.animateTo(
+                                                    1f,
+                                                    spatialSpring(reduceMotion),
+                                                    initialVelocity = -velocityToProgress(vDown, sheetDragPx),
+                                                )
+                                            }
+                                        }
+                                    },
+                                    onDragCancel = {
+                                        sheetScope.launch {
+                                            sheetProgress.animateTo(1f, spatialSpring(reduceMotion))
+                                        }
+                                    },
+                                ) { change, dragAmount ->
                                     if (!open) return@detectVerticalDragGestures
-                                    val d = this.density
-                                    dragOffsetY = with(d) {
-                                        (dragOffsetY.toPx() + dragAmount).coerceAtLeast(0f).toDp()
+                                    dyPx += dragAmount.y
+                                    tracker.addPosition(change.uptimeMillis, change.position)
+                                    sheetScope.launch {
+                                        sheetProgress.snapTo(sheetScrubProgress(dyPx, sheetDragPx))
                                     }
                                 }
                             },
@@ -990,6 +1093,7 @@ private fun ChromeOverlay(
                 Box(
                     Modifier
                         .fillMaxSize()
+                        .nestedScroll(sheetNested)
                         .graphicsLayer {
                             // A live GeckoView popup must not be composited with
                             // alpha/translation — Fenix shows it as a flat fragment.
@@ -1058,12 +1162,12 @@ private fun ChromeOverlay(
         }
 
         if (pillVisible) {
-            val searchMode = overlay == Overlay.Search
+            val searchMode = activeSheet == Overlay.Search
             val progressNow = sheetProgress.value
             // The morph surface keeps its name while it collapses, so the same
             // p drives the close; once settled the pill is plain chrome again.
-            val menuMorph = lastSheet == Overlay.Menu && (open || progressNow > 0.001f)
-            val searchMorph = lastSheet == Overlay.Search && (open || progressNow > 0.001f)
+            val menuMorph = activeSheet == Overlay.Menu && (open || progressNow > 0.001f)
+            val searchMorph = activeSheet == Overlay.Search && (open || progressNow > 0.001f)
             val sheetH = screenH * 0.47f
             // The X mirrors the engine badge: same 34dp box, on the placeholder's
             // line, pinned to the trailing edge. The sheet reports that box, so
@@ -1100,6 +1204,29 @@ private fun ChromeOverlay(
                 },
                 onBounds = { pillRect = it },
                 progress = sheetProgress,
+                scrubEnabled = !open && overlay == Overlay.None,
+                onScrub = { target, value ->
+                    if (target != null) scrubTarget = target
+                    sheetScope.launch { sheetProgress.snapTo(value) }
+                },
+                onScrubEnd = { commit ->
+                    val target = scrubTarget
+                    if (commit && target != null) {
+                        scrubTarget = null
+                        when (target) {
+                            Overlay.Search -> vm.openSearch()
+                            else -> vm.openMenu()
+                        }
+                    } else {
+                        // Cancelled: settle p back to the pill, then unmount the
+                        // preview. Clearing the target first would hide the
+                        // sheet while p is still > 0.
+                        sheetScope.launch {
+                            sheetProgress.animateTo(0f, spatialSpring(reduceMotion))
+                            scrubTarget = null
+                        }
+                    }
+                },
             )
         }
 
@@ -2883,6 +3010,12 @@ private fun BoxScope.NavPill(
     onBounds: (Rect) -> Unit,
     /** The single hoisted morph progress shared with the sheet. */
     progress: Animatable<Float, AnimationVector1D>,
+    /** Pill drag-up owns `p` only while no sheet is open. */
+    scrubEnabled: Boolean = false,
+    /** Reports the surface the drag would open plus the scrubbed p. */
+    onScrub: (Overlay?, Float) -> Unit = { _, _ -> },
+    /** Release: true opens the previewed surface, false settles back to pill. */
+    onScrubEnd: (Boolean) -> Unit = {},
 ) {
     val c = LocalArc.current
     val density = LocalDensity.current
@@ -2971,7 +3104,7 @@ private fun BoxScope.NavPill(
         label = "pillStroke",
     )
 
-    if (homeAlpha > 0.001f) {
+    if (homeAlpha > 0.001f || scrubEnabled) {
         Box(
             Modifier
                 .align(Alignment.BottomCenter)
@@ -2988,6 +3121,75 @@ private fun BoxScope.NavPill(
                 .clip(RoundedCornerShape(h / 2))
                 .background(capsuleBg)
                 .border(1.dp, capsuleStroke, RoundedCornerShape(h / 2))
+                // Pill drag-up: the finger scrubs the SAME p the sheet morph
+                // uses, previewing the surface the touched third will open.
+                // Runs on the Initial pass so a committed drag consumes the
+                // moves and the button underneath never also clicks.
+                .then(
+                    if (scrubEnabled && !compact) {
+                        Modifier.pointerInput(scrubEnabled) {
+                            val startSlop = 10.dp.toPx()
+                            val distance = 260.dp.toPx()
+                            awaitEachGesture {
+                                val down = awaitFirstDown(
+                                    requireUnconsumed = false,
+                                    pass = PointerEventPass.Initial,
+                                )
+                                // Only the middle (search) and right (menu)
+                                // thirds morph; the left third keeps its own
+                                // tab/history gesture untouched.
+                                val target = when {
+                                    down.position.x < size.width / 3f -> null
+                                    down.position.x < size.width * 2f / 3f -> Overlay.Search
+                                    else -> Overlay.Menu
+                                }
+                                if (target == null) return@awaitEachGesture
+                                var dx = 0f
+                                var dy = 0f
+                                var scrubbing = false
+                                val tracker = VelocityTracker()
+                                tracker.addPosition(down.uptimeMillis, down.position)
+                                while (true) {
+                                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                                    val change = event.changes
+                                        .firstOrNull { it.id == down.id } ?: break
+                                    if (!change.pressed) break
+                                    val move = change.position - change.previousPosition
+                                    dx += move.x
+                                    dy += move.y
+                                    tracker.addPosition(
+                                        change.uptimeMillis,
+                                        change.position,
+                                    )
+                                    if (!scrubbing && -dy > startSlop &&
+                                        -dy > abs(dx) * 1.2f
+                                    ) {
+                                        scrubbing = true
+                                        onScrub(target, 0f)
+                                    }
+                                    if (scrubbing) {
+                                        change.consume()
+                                        onScrub(
+                                            target,
+                                            pillScrubProgress(-dy, distance),
+                                        )
+                                    }
+                                }
+                                if (scrubbing) {
+                                    val vUp = -tracker.calculateVelocity().y
+                                    onScrubEnd(
+                                        shouldCommitPill(
+                                            pillScrubProgress(-dy, distance),
+                                            vUp,
+                                        )
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        Modifier
+                    }
+                )
                 .then(if (compact) Modifier.clickable { vm.expandPill() } else Modifier),
         ) {
             // Frosted glass: the page snapshot is the capsule's fill, with a
