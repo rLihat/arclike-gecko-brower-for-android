@@ -598,8 +598,21 @@ fun PillButton(
     val threshold = LocalViewConfiguration.current.touchSlop
     val thresholdF = threshold.toFloat()
     val horizontalSlop = with(LocalDensity.current) { if (strictHorizontal) 36.dp.toPx() else thresholdF }
+    val reduceMotion = rememberReduceMotion()
+    var pressed by remember { mutableStateOf(false) }
+    // Press feedback 0.96 on fastSpring; reduced motion snaps to 1.
+    val pressScaleAnim by animateFloatAsState(
+        pressScale(pressed, reduceMotion),
+        if (reduceMotion) snap() else fastSpring(),
+        label = "pillPress",
+    )
     Box(
         Modifier
+            // Press feedback 0.96 on fastSpring; reduced motion snaps.
+            .graphicsLayer {
+                scaleX = pressScaleAnim
+                scaleY = pressScaleAnim
+            }
             .size(46.dp)
             .clip(CircleShape)
             // One gesture handler per button, the way Fenix does it: a single
@@ -609,41 +622,46 @@ fun PillButton(
                     val down = awaitFirstDown(requireUnconsumed = true)
                     if (down.isConsumed) return@awaitEachGesture
                     down.consume()
-                    var dx = 0f
-                    var dy = 0f
-                    var longFired = false
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        val change = event.changes.firstOrNull { it.id == down.id } ?: continue
-                        if (change.isConsumed) break
-                        val move = change.position - change.previousPosition
-                        dx += move.x
-                        dy += move.y
-                        val barelyMoved = abs(dx) <= thresholdF && abs(dy) <= thresholdF
-                        val longPressMs = ViewConfiguration.getLongPressTimeout().toLong()
-                        if (!longFired && SystemClock.uptimeMillis() - down.uptimeMillis >= longPressMs && barelyMoved) {
-                            longFired = true
-                            Log.d("HZ", "pill long press fired")
-                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                            onLongClick?.invoke()
-                            break
-                        }
-                        if (event.type == PointerEventType.Release) {
-                            if (longFired) break
-                            if (abs(dx) >= threshold || abs(dy) >= threshold) {
-                                val ax = abs(dx)
-                                val ay = abs(dy)
-                                when {
-                                    ay >= threshold && ay > ax * 1.25f && dy < 0f -> onSwipeUp?.invoke()
-                                    ay >= threshold && ay > ax * 1.25f && dy > 0f -> onSwipeDown?.invoke()
-                                    ax >= horizontalSlop && ax > ay * (if (strictHorizontal) 2.2f else 1.25f) && dx < 0f -> onSwipeLeft?.invoke()
-                                    ax >= horizontalSlop && ax > ay * (if (strictHorizontal) 2.2f else 1.25f) && dx > 0f -> onSwipeRight?.invoke()
-                                }
-                            } else {
-                                onClick()
+                    pressed = true
+                    try {
+                        var dx = 0f
+                        var dy = 0f
+                        var longFired = false
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: continue
+                            if (change.isConsumed) break
+                            val move = change.position - change.previousPosition
+                            dx += move.x
+                            dy += move.y
+                            val barelyMoved = abs(dx) <= thresholdF && abs(dy) <= thresholdF
+                            val longPressMs = ViewConfiguration.getLongPressTimeout().toLong()
+                            if (!longFired && SystemClock.uptimeMillis() - down.uptimeMillis >= longPressMs && barelyMoved) {
+                                longFired = true
+                                Log.d("HZ", "pill long press fired")
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onLongClick?.invoke()
+                                break
                             }
-                            break
+                            if (event.type == PointerEventType.Release) {
+                                if (longFired) break
+                                if (abs(dx) >= threshold || abs(dy) >= threshold) {
+                                    val ax = abs(dx)
+                                    val ay = abs(dy)
+                                    when {
+                                        ay >= threshold && ay > ax * 1.25f && dy < 0f -> onSwipeUp?.invoke()
+                                        ay >= threshold && ay > ax * 1.25f && dy > 0f -> onSwipeDown?.invoke()
+                                        ax >= horizontalSlop && ax > ay * (if (strictHorizontal) 2.2f else 1.25f) && dx < 0f -> onSwipeLeft?.invoke()
+                                        ax >= horizontalSlop && ax > ay * (if (strictHorizontal) 2.2f else 1.25f) && dx > 0f -> onSwipeRight?.invoke()
+                                    }
+                                } else {
+                                    onClick()
+                                }
+                                break
+                            }
                         }
+                    } finally {
+                        pressed = false
                     }
                 }
             },

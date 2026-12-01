@@ -556,6 +556,7 @@ fun SearchSheet(
 @Composable
 private fun EssentialRow(vm: BrowserViewModel) {
     val c = LocalArc.current
+    val reduceMotion = rememberReduceMotion()
     val pins = vm.essentialsSorted
     var unpinMode by remember { mutableStateOf<java.util.UUID?>(null) }
     var dragOrigin by remember { mutableStateOf<java.util.UUID?>(null) }
@@ -608,7 +609,14 @@ private fun EssentialRow(vm: BrowserViewModel) {
                         .width(tileWidth)
                         .animateItem(
                             fadeInSpec = null,
-                            placementSpec = androidx.compose.animation.core.spring(),
+                            placementSpec = if (reduceMotion) {
+                                androidx.compose.animation.core.snap()
+                            } else {
+                                androidx.compose.animation.core.spring(
+                                    dampingRatio = Motion.SPATIAL_DAMPING,
+                                    stiffness = Motion.SPATIAL_STIFFNESS,
+                                )
+                            },
                             fadeOutSpec = null,
                         )
                         .onGloballyPositioned { coords ->

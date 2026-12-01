@@ -7,7 +7,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
-import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
@@ -2897,13 +2896,11 @@ private fun contextActions(vm: BrowserViewModel, ctx: ContextMenuState): List<Ct
 private fun BoxScope.DownloadFlightLayer(vm: BrowserViewModel, screenW: Dp, screenH: Dp) {
     val flight = vm.flight ?: return
     val c = LocalArc.current
+    val reduceMotion = rememberReduceMotion()
     val progress = remember(flight.id) { Animatable(0f) }
     LaunchedEffect(flight.id) {
         try {
-            progress.animateTo(
-                1f,
-                tween(720, easing = CubicBezierEasing(0.42f, 0.06f, 0.18f, 1f)),
-            )
+            progress.animateTo(1f, spatialSpring(reduceMotion))
         } finally {
             // Clear the flight even if the animation is cut short, or the chip would
             // never come back.
