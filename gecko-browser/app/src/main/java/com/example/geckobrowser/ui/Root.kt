@@ -7,6 +7,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -133,7 +134,7 @@ fun BrowserApp(
     vm: BrowserViewModel,
     onPickAddon: () -> Unit,
     onExit: () -> Unit,
-    sheetProgress: Animatable<Float>,
+    sheetProgress: Animatable<Float, AnimationVector1D>,
 ) {
     val liveHost = BrowserViewModel.hostOf(vm.activeTab?.url.orEmpty())
     val liveAccent = if (liveHost.isNotBlank()) faviconAccent(liveHost) else null
@@ -672,7 +673,7 @@ private fun ChromeOverlay(
     vm: BrowserViewModel,
     immersive: Boolean,
     pageFrost: ImageBitmap? = null,
-    sheetProgress: Animatable<Float>,
+    sheetProgress: Animatable<Float, AnimationVector1D>,
 ) {
     val c = LocalArc.current
     val frostOn = LocalFrost.current

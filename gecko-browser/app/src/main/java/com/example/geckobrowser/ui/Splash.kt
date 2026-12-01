@@ -2,6 +2,7 @@ package com.example.geckobrowser.ui
 
 import android.os.SystemClock
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -309,7 +310,7 @@ private val splashEasing = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)
 @Composable
 fun BrowserRoot(
     vm: BrowserViewModel,
-    sheetProgress: Animatable<Float>,
+    sheetProgress: Animatable<Float, AnimationVector1D>,
     onPickAddon: () -> Unit,
     onExit: () -> Unit,
 ) {
