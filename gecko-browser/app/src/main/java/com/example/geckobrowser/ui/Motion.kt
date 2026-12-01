@@ -107,3 +107,78 @@ fun crossfadeIn(progress: Float, start: Float = 0.5f, end: Float = 0.9f): Float 
 /** Press scale ~0.96. */
 fun pressScale(pressed: Boolean, reduceMotion: Boolean): Float =
     if (reduceMotion) 1f else if (pressed) 0.96f else 1f
+
+/* ------------------------------------------------- single-progress derivations
+ * One Animatable p per surface. Everything below is a pure derivation so taps,
+ * drags and back all render from the same value. No allocations. */
+
+/** Pill drag-up: `dragUpPx` is positive upward; p overshoots to 1.02. */
+fun pillScrubProgress(dragUpPx: Float, distancePx: Float): Float =
+    if (distancePx <= 0f) 0f else (dragUpPx / distancePx).coerceIn(0f, 1.02f)
+
+/** Sheet drag-down: `dyPx` is positive downward; upward rubber-bands to 1.04. */
+fun sheetScrubProgress(dyPx: Float, distancePx: Float): Float =
+    if (distancePx <= 0f) 1f else (1f - dyPx / distancePx).coerceIn(0f, 1.04f)
+
+/** Release a pill scrub: commit past 40% or an upward fling over ~800dp/s. */
+fun shouldCommitPill(p: Float, velocityUpPxPerSec: Float): Boolean =
+    p > 0.4f || velocityUpPxPerSec > 800f
+
+/** Release a sheet scrub: close under 60% or a downward fling over ~1000dp/s. */
+fun shouldCloseSheet(p: Float, velocityDownPxPerSec: Float): Boolean =
+    p < 0.6f || velocityDownPxPerSec > 1000f
+
+/** Release predictive back: commit past 35% or a swipe over ~900dp/s. */
+fun shouldCommitBack(b: Float, velocityPxPerSec: Float): Boolean =
+    b > 0.35f || velocityPxPerSec > 900f
+
+/** Back scrub: held progress b -> surface progress p. */
+fun backProgress(b: Float): Float = 1f - 0.55f * b.coerceIn(0f, 1f)
+
+/** Back scrub: surface scale about its bottom centre. */
+fun backScale(b: Float): Float = 1f - 0.06f * b.coerceIn(0f, 1f)
+
+/** Back scrub: horizontal shift toward the swipe edge. */
+fun backShiftX(b: Float, maxShiftPx: Float): Float = maxShiftPx * b.coerceIn(0f, 1f)
+
+/** Back scrub: scrim multiplier. */
+fun backScrim(b: Float): Float = 1f - 0.5f * b.coerceIn(0f, 1f)
+
+/** Tab switcher grows from the pill: scale 0.14 -> 1. */
+fun surfaceScale(p: Float): Float = lerp(0.14f, 1f, p)
+
+/** Tab switcher: translate 36% of its height -> 0. */
+fun surfaceTranslationY(p: Float, heightPx: Float): Float =
+    (1f - p.coerceIn(0f, 1f)) * 0.36f * heightPx
+
+/** Tab switcher opacity: clamp(p * 1.8). */
+fun surfaceAlpha(p: Float): Float = (p * 1.8f).coerceIn(0f, 1f)
+
+/** Page behind the carousel: 1 -> 0.96. */
+fun pageBehindScale(p: Float): Float = lerp(1f, 0.96f, p)
+
+/** Page behind the carousel: 1 -> 0.4. */
+fun pageBehindAlpha(p: Float): Float = lerp(1f, 0.4f, p)
+
+/** Sheet glass hands over to the pill over the last quarter of the collapse. */
+fun sheetHandoverAlpha(p: Float): Float =
+    if (p <= 0f) 0f else (p / 0.25f).coerceIn(0f, 1f)
+
+/** Menu icon set fades in over p 0.55..0.9. */
+fun menuIconAlpha(p: Float): Float = crossfadeIn(p, 0.55f, 0.9f)
+
+/** Main icon set fades out over p 0.1..0.45. */
+fun mainIconAlpha(p: Float): Float = 1f - ((p - 0.1f) / 0.35f).coerceIn(0f, 1f)
+
+/** Search glyph circle ramps in over p 0.5..0.8. */
+fun searchCircleAlpha(p: Float): Float = ((p - 0.5f) / 0.3f).coerceIn(0f, 1f)
+
+/** Full pill at home ramps out over p 0.2..0.5. */
+fun searchPillAlpha(p: Float): Float = 1f - ((p - 0.2f) / 0.3f).coerceIn(0f, 1f)
+
+/** Menu chevron follows the same p (0 -> 180). */
+fun chevronAngle(p: Float): Float = 180f * p.coerceIn(0f, 1f)
+
+/** px/s -> progress units/s for spring initialVelocity. */
+fun velocityToProgress(velocityPxPerSec: Float, distancePx: Float): Float =
+    if (distancePx <= 0f) 0f else velocityPxPerSec / distancePx
