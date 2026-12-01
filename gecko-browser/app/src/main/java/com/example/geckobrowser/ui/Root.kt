@@ -1168,7 +1168,10 @@ private fun ChromeOverlay(
         )
         // Mozilla account chip mirrors the downloads chip. Extensions are
         // already reachable from the menu pill, so this slot is the account.
-        val accountChipVisible = overlay == Overlay.Menu
+        // Menu-only profile chip: ride the same sheetProgress (no separate
+        // tween). Keep rendered while collapsing so it fades out with the sheet.
+        val accountChipVisible = overlay == Overlay.Menu ||
+            (lastSheet == Overlay.Menu && sheetProgress.value > 0.001f)
         ExtensionChip(
             visible = accountChipVisible,
             onClick = { vm.openAccount() },
@@ -1177,6 +1180,7 @@ private fun ChromeOverlay(
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .padding(start = 6.dp, bottom = 24.dp),
+            sheetProgress = sheetProgress,
         )
         DownloadCancelPreview(
             progress = cancelProgress,
@@ -1510,17 +1514,22 @@ private fun ExtensionChip(
     avatarUrl: String? = null,
     name: String? = null,
     modifier: Modifier = Modifier,
+    sheetProgress: Animatable<Float, AnimationVector1D>,
 ) {
-    val c = LocalArc.current
-    AnimatedVisibility(
-        visible = visible,
-        enter = popupEnter(false),
-        exit = popupExit(false),
-        modifier = modifier,
-    ) {
+    // Menu-only account/profile chip: no separate AnimatedVisibility tween.
+    // No layout/position change; alpha/scale read from sheetProgress in
+    // graphicsLayer. Stays rendered while collapsing so it animates out.
+    if (visible) {
         Box(
-            Modifier
+            modifier
                 .size(46.dp)
+                .graphicsLayer {
+                    val p = sheetProgress.value
+                    alpha = if (visible) crossfadeIn(p, 0.35f, 0.9f) else crossfadeOut(p, 0.35f)
+                    val s = lerp(0.92f, 1f, p)
+                    scaleX = s
+                    scaleY = s
+                }
                 .clickable { onClick() },
             contentAlignment = Alignment.Center,
         ) {
