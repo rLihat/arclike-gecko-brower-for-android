@@ -1161,7 +1161,12 @@ private fun ChromeOverlay(
                     if (due) {
                         val lastActivity: Long = vm.pageActivityAt
                         val active = (android.os.SystemClock.uptimeMillis() - lastActivity) < 600L
-                        if (active) {
+                        // Frost is frozen for the whole surface motion: no
+                        // readback while a sheet is up, scrubbed or collapsing,
+                        // and none during predictive back. Recapture once settled.
+                        val moving = sheetProgress.value > 0.001f || scrubTarget != null ||
+                            kotlin.math.abs(backScrub?.value ?: 0f) > 0.001f
+                        if (active && !moving) {
                             val rect = pillRect
                             if (rect != null) {
                                 captureAreaFrost(
