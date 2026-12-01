@@ -700,9 +700,36 @@ private fun ChromeOverlay(
             // v5: expanding the space card grows the sheet to fill the screen.
             (overlay == Overlay.Search && vm.searchExpanded)
 
+        // Sheet rect ("to" of the morph) is independent of `open`; `open` only
+        // drives sheetProgress. Use the last sheet while closing so `to` doesn't
+        // snap back to the pill before progress has animated down to 0.
+        val activeSheet = if (open) overlay else lastSheet
+        val sheetFullHeight = activeSheet == Overlay.Settings ||
+            activeSheet == Overlay.SiteSettings || activeSheet == Overlay.Account ||
+            activeSheet == Overlay.Downloads || activeSheet == Overlay.Extensions ||
+            activeSheet == Overlay.ExtensionDetails || activeSheet == Overlay.ExtensionPopup ||
+            activeSheet == Overlay.History || activeSheet == Overlay.Translate ||
+            activeSheet == Overlay.Passwords || activeSheet == Overlay.About ||
+            activeSheet == Overlay.ReleaseNotes ||
+            (activeSheet == Overlay.Search && vm.searchExpanded)
+
         var lastSheet by remember { mutableStateOf(Overlay.Menu) }
         if (open) lastSheet = overlay
         var panelVisible by remember { mutableStateOf(false) }
+        // ONE progress float per overlay morph: 0f = collapsed pill, 1f = open
+        // sheet. Width/height/bottom/corner-radii/scrim/content-alpha/rise are
+        // all lerp()'d from this single value; gestures read & write it. Springs
+        // continue from the current value+velocity on re-trigger (no restart).
+        val sheetProgress = remember { Animatable(0f) }
+        LaunchedEffect(open) {
+            if (open) {
+                panelVisible = true
+                sheetProgress.animateTo(1f, spatialSpring(reduceMotion))
+            } else {
+                sheetProgress.animateTo(0f, spatialSpring(reduceMotion))
+                panelVisible = false
+            }
+        }
         // Real frosted glass: the page lives in GeckoView's SurfaceView, so it is
         // snapshotted, shrunk and blurred once per sheet open. Null means the
         // device refused the capture and the plain tint is used instead.
@@ -734,7 +761,6 @@ private fun ChromeOverlay(
         LaunchedEffect(open, overlay, pageReady) {
             if (!open) {
                 delay(470)
-                panelVisible = false
                 backdrop = null
                 backdropFor = null
                 searchSettled = false
@@ -768,7 +794,6 @@ private fun ChromeOverlay(
                 backdrop = null
                 backdropFor = null
             }
-            panelVisible = true
             if (overlay == Overlay.Search) {
                 delay(420)
                 if (open) searchSettled = true
@@ -815,11 +840,10 @@ private fun ChromeOverlay(
         }
 
         // Scrim only behind the bottom sheets; the full pages are opaque.
-        val scrim by animateFloatAsState(
-            if (open && !fullHeight) 1f else 0f,
-            tween(260),
-            label = "scrim",
-        )
+        // Driven by the SAME sheetProgress (no separate tween); full pages dim
+        // nothing. Reading `sheetProgress.value` here scopes recomposition to
+        // this small scrim, not the page.
+        val scrim = sheetProgress.value * (if (sheetFullHeight) 0f else 1f)
         if (scrim > 0.01f) {
             // Dim only. The blur belongs inside the panel; everything outside
             // the search/menu sheet stays sharp.
@@ -831,52 +855,46 @@ private fun ChromeOverlay(
             )
         }
 
-        // The panel content rises 26dp into place with a short delay, so it
-        // isn't a bare fade. The full-page settings views skip the lift.
-        val contentRise by animateDpAsState(
-            if (open) 0.dp else 26.dp,
-            tween(
-                if (reduceMotion) 0 else 420,
-                easing = morphEasing,
-                delayMillis = if (open && !reduceMotion) 100 else 0,
-            ),
-            label = "sheetRise",
-        )
+        // The panel content rises 26dp -> 0 over the same sheetProgress staging
+        // (fades in ~0.5..0.9, rises over the same range). No separate timing,
+        // no text-size animation. The full-page settings views skip the lift.
         val rises = lastSheet == Overlay.Search || lastSheet == Overlay.Menu
 
         // Drag-to-dismiss: downward only, whole sheet translates, content stays put.
         var dragOffsetY by remember { mutableStateOf(0.dp) }
 
         if (panelVisible) {
+            // ONE progress float. `from` = the pill's current bounds
+            // (~70% width, 58dp tall, 18dp from bottom, 29dp corners);
+            // `to` = the open sheet's bounds. w/h/bottom/radii/scrim/alpha/rise
+            // are all lerp(from, to, sheetProgress.value) from the SAME value.
+            val progress = sheetProgress.value
             val expandedW = screenW
             val collapsedW = screenW * 0.7f
-            val targetW = if (open) expandedW else collapsedW
-            val targetH = when {
-                !open -> 58.dp
-                fullHeight -> screenH
-                else -> screenH * 0.47f
-            }
-            val targetBottom = if (open) sheetLift else 18.dp
-            val targetTopRadius = if (open && !fullHeight) 30.dp else if (open) 0.dp else 29.dp
-            val targetBottomRadius = if (open) 0.dp else 29.dp
+            // Pill `from` rect (unchanged constants; layout/visuals unchanged).
+            val pillW = collapsedW
+            val pillH = 58.dp
+            val pillBottom = 18.dp
+            val pillRadius = 29.dp
+            // Sheet `to` rect; independent of `open` (progress drives morph).
+            val sheetW = expandedW
+            val sheetH = if (sheetFullHeight) screenH else screenH * 0.47f
+            val sheetBottom = sheetLift
+            val sheetTopRadius = if (sheetFullHeight) 0.dp else 30.dp
+            val sheetBottomRadius = 0.dp
 
-            val morphSpec = tween<Dp>(
-                if (reduceMotion) 0 else if (open) 420 else 300,
-                easing = morphEasing,
-            )
-            val w by animateDpAsState(targetW, morphSpec, label = "sheetW")
-            val h by animateDpAsState(targetH, morphSpec, label = "sheetH")
-            val bottom by animateDpAsState(targetBottom, morphSpec, label = "sheetBottom")
-            val topR by animateDpAsState(targetTopRadius, morphSpec, label = "sheetTopR")
-            val bottomR by animateDpAsState(targetBottomRadius, morphSpec, label = "sheetBottomR")
-            val contentAlpha by animateFloatAsState(
-                if (open) 1f else 0f,
-                tween(
-                    if (reduceMotion) 0 else if (open) 220 else 120,
-                    delayMillis = if (open && !reduceMotion) 100 else 0,
-                ),
-                label = "sheetContent",
-            )
+            val w = lerp(pillW.value, sheetW.value, progress).dp
+            val h = lerp(pillH.value, sheetH.value, progress).dp
+            val bottom = lerp(pillBottom.value, sheetBottom.value, progress).dp
+            val topR = lerp(pillRadius.value, sheetTopRadius.value, progress).dp
+            val bottomR = lerp(pillRadius.value, sheetBottomRadius.value, progress).dp
+
+            // Staged crossfade: nothing squashes. Sheet content fades in over
+            // ~0.5..0.9 (same `progress`); rise 26dp -> 0 over the same range.
+            // (Pill content fades out over 0..0.35 via crossfadeOut on the pill.)
+            val contentStage = crossfadeIn(progress, start = 0.5f, end = 0.9f)
+            val contentAlpha = contentStage
+            val contentRise = 26.dp * (1f - contentStage)
 
             Box(
                 Modifier
