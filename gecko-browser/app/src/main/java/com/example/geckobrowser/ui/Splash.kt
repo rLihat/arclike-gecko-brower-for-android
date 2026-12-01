@@ -311,6 +311,7 @@ private val splashEasing = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)
 fun BrowserRoot(
     vm: BrowserViewModel,
     sheetProgress: Animatable<Float, AnimationVector1D>,
+    backScrub: Animatable<Float, AnimationVector1D>? = null,
     onPickAddon: () -> Unit,
     onExit: () -> Unit,
 ) {
@@ -351,7 +352,7 @@ fun BrowserRoot(
                     transformOrigin = TransformOrigin(0.5f, 0.42f)
                 },
         ) {
-            BrowserApp(vm, onPickAddon, onExit, sheetProgress)
+            BrowserApp(vm, onPickAddon, onExit, sheetProgress, backScrub)
         }
         if (splashVisible) {
             HorizenSplash(

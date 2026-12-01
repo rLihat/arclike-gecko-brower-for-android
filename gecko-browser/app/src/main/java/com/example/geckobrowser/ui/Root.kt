@@ -144,6 +144,7 @@ fun BrowserApp(
     onPickAddon: () -> Unit,
     onExit: () -> Unit,
     sheetProgress: Animatable<Float, AnimationVector1D>,
+    backScrub: Animatable<Float, AnimationVector1D>? = null,
 ) {
     val liveHost = BrowserViewModel.hostOf(vm.activeTab?.url.orEmpty())
     val liveAccent = if (liveHost.isNotBlank()) faviconAccent(liveHost) else null
@@ -415,7 +416,7 @@ fun BrowserApp(
                 // blur layer was unstable on device (crashes), so GeckoView
                 // surfaces use the proven snapshot/tint path again.
                 CompositionLocalProvider(LocalArc provides chromeColors) {
-                    ChromeOverlay(vm, immersive, pageFrost, sheetProgress)
+                    ChromeOverlay(vm, immersive, pageFrost, sheetProgress, backScrub)
                 }
                 Box(
                     Modifier
@@ -671,6 +672,7 @@ private fun ChromeOverlay(
     immersive: Boolean,
     pageFrost: ImageBitmap? = null,
     sheetProgress: Animatable<Float, AnimationVector1D>,
+    backScrub: Animatable<Float, AnimationVector1D>? = null,
 ) {
     val c = LocalArc.current
     val frostOn = LocalFrost.current
@@ -878,7 +880,8 @@ private fun ChromeOverlay(
         // Driven by the SAME sheetProgress (no separate tween); full pages dim
         // nothing. Reading `sheetProgress.value` here scopes recomposition to
         // this small scrim, not the page.
-        val scrim = sheetProgress.value * (if (sheetFullHeight) 0f else 1f)
+        val scrim = sheetProgress.value * (if (sheetFullHeight) 0f else 1f) *
+            backScrim(kotlin.math.abs(backScrub?.value ?: 0f))
         if (scrim > 0.01f) {
             // Dim only. The blur belongs inside the panel; everything outside
             // the search/menu sheet stays sharp.
@@ -992,6 +995,19 @@ private fun ChromeOverlay(
                     .padding(bottom = bottom)
                     .width(w)
                     .height(h)
+                    // Predictive back: scale about bottom-centre and shift
+                    // toward the swipe edge; `backScrub` is sign-encoded.
+                    .graphicsLayer {
+                        val b = backScrub?.value ?: 0f
+                        val magnitude = kotlin.math.abs(b)
+                        if (magnitude > 0f) {
+                            scaleX = backScale(magnitude)
+                            scaleY = backScale(magnitude)
+                            translationX = backShiftX(magnitude, 16.dp.toPx()) *
+                                (if (b < 0f) -1f else 1f)
+                            transformOrigin = TransformOrigin(0.5f, 1f)
+                        }
+                    }
                     .clip(RoundedCornerShape(topR, topR, bottomR, bottomR))
                     // Glass hands over to the pill over the last quarter of the
                     // collapse, so closing never pops the sheet away. Only the
@@ -3106,7 +3122,7 @@ private fun BoxScope.NavPill(
         label = "pillStroke",
     )
 
-    if (homeAlpha > 0.001f) {
+    if (homeAlpha > 0.001f || scrubEnabled) {
         Box(
             Modifier
                 .align(Alignment.BottomCenter)

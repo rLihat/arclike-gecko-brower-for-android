@@ -24,7 +24,9 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.example.geckobrowser.ui.BrowserRoot
 import com.example.geckobrowser.ui.GlassLayers
+import com.example.geckobrowser.ui.backProgress
 import com.example.geckobrowser.ui.rememberReduceMotion
+import com.example.geckobrowser.ui.shouldCommitBack
 import com.example.geckobrowser.ui.spatialSpring
 
 class MainActivity : ComponentActivity() {
@@ -120,9 +122,12 @@ class MainActivity : ComponentActivity() {
 
             // Single shared overlay-morph progress (same state as ChromeOverlay).
             val sheetProgress = remember { Animatable(0f) }
+            // Predictive back: held progress `b`, sign-encoded swipe edge
+            // (+ = right edge, - = left edge); drives scale/shift/scrim.
+            val backScrub = remember { Animatable(0f) }
             val reduceMotion = rememberReduceMotion()
 
-            BrowserRoot(vm, sheetProgress = sheetProgress, onPickAddon = {
+            BrowserRoot(vm, sheetProgress = sheetProgress, backScrub = backScrub, onPickAddon = {
                 addonPicker.launch(
                     arrayOf(
                         "application/x-xpinstall",
@@ -141,18 +146,58 @@ class MainActivity : ComponentActivity() {
                 // get no page animation; last-page exit is left unconsumed.
                 val sheetOpen = vm.overlay != Overlay.None && vm.overlay != Overlay.Tabs
                 try {
+                    // Held progress `b`, sign-encoded swipe edge; scrub the SAME
+                    // p the sheet renders from. Velocity is estimated from the
+                    // progress rate (a full swipe is ~360dp) for the 900dp/s
+                    // commit check.
+                    var b = 0f
+                    var velocityDpPerSec = 0f
+                    var lastB = 0f
+                    var lastT = 0L
                     progress.collect { event ->
+                        val now = SystemClock.uptimeMillis()
+                        val nb = event.progress.coerceIn(0f, 1f)
+                        // swipeEdge: 0 = left, 1 = right. Shift toward it.
+                        val dir = if (event.swipeEdge == 0) -1f else 1f
+                        if (lastT != 0L) {
+                            val dt = (now - lastT).coerceAtLeast(1L)
+                            velocityDpPerSec = (nb - lastB) * 360f * 1000f / dt
+                        }
+                        lastB = nb
+                        lastT = now
+                        b = nb
                         if (sheetOpen) {
-                            // Scrub the SAME progress the sheet renders from.
-                            val p = (1f - 0.6f * event.progress).coerceIn(0f, 1f)
-                            sheetProgress.snapTo(p)
+                            sheetProgress.snapTo(backProgress(nb))
+                            backScrub.snapTo(nb * dir)
                         }
                     }
-                    // Release: spring out to closed, THEN commit. No action if
-                    // this isn't a consumed sheet back. Page history has no
-                    // page animation; last-page exit is not consumed.
-                    if (sheetOpen) sheetProgress.animateTo(0f, spatialSpring(reduceMotion))
-                    if (!vm.clearAllPrompt) {
+                    if (sheetOpen) {
+                        if (shouldCommitBack(b, velocityDpPerSec)) {
+                            // Commit: spring p to 0 (and b to 0) THEN run back.
+                            sheetProgress.animateTo(0f, spatialSpring(reduceMotion))
+                            backScrub.snapTo(0f)
+                            if (!vm.clearAllPrompt) {
+                                val consumed = vm.onBackPressed()
+                                if (!consumed) {
+                                    val tab = vm.activeTab
+                                    if (tab != null && tab.canGoBack) {
+                                        vm.goBack()
+                                    } else {
+                                        // Last page: hand to system back-to-home.
+                                        vm.requestExitWithPrivateTabs()
+                                        if (!vm.exitConfirm) finish()
+                                    }
+                                }
+                            }
+                        } else {
+                            // Not enough progress: cancel, run nothing.
+                            sheetProgress.animateTo(1f, spatialSpring(reduceMotion))
+                            backScrub.animateTo(0f, spatialSpring(reduceMotion))
+                        }
+                    }
+                    // Page-history back (not consumed here): no animation, the
+                    // action runs directly; last page uses system back-to-home.
+                    if (!sheetOpen && !vm.clearAllPrompt) {
                         val consumed = vm.onBackPressed()
                         if (!consumed) {
                             val tab = vm.activeTab
@@ -165,12 +210,13 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 } catch (e: kotlin.coroutines.cancellation.CancellationException) {
-                    // Gesture cancelled: spring back to fully open, run no
+                    // Gesture cancelled: spring p back to 1 and b to 0, run no
                     // action, rethrow. NonCancellable so the spring still runs.
                     val sheetOpen = vm.overlay != Overlay.None && vm.overlay != Overlay.Tabs
                     if (sheetOpen) {
                         kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
                             sheetProgress.animateTo(1f, spatialSpring(reduceMotion))
+                            backScrub.animateTo(0f, spatialSpring(reduceMotion))
                         }
                     }
                     throw e
