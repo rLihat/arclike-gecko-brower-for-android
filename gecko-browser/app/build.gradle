@@ -112,6 +112,9 @@ dependencies {
     implementation 'org.mozilla.appservices:full-megazord:161.0'
     implementation 'org.mozilla.components:lib-fetch-httpurlconnection:161.0'
     implementation 'org.mozilla.appservices:init_rust_components:161.0'
+    // Zen's space icons are raw SVGs; AndroidSVG renders them. MPL-2.0 assets
+    // are bundled under assets/zen-icons with their license file.
+    implementation 'com.caverock:androidsvg-aar:1.4'
     debugImplementation 'androidx.compose.ui:ui-tooling'
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.json:json:20240303'

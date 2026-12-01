@@ -42,6 +42,12 @@ data class SpaceSyncSnapshot(
                     put("collapsed", s.collapsed)
                     put("updatedAt", s.updatedAt)
                     put("deletedAt", s.deletedAt ?: JSONObject.NULL)
+                    put("emoji", s.emoji ?: JSONObject.NULL)
+                    put("colorC", s.colorC ?: JSONObject.NULL)
+                    put("gradientAngle", s.gradientAngle)
+                    put("blur", s.blur)
+                    put("grain", s.grain)
+                    put("themePreset", s.themePreset ?: JSONObject.NULL)
                 })
             }
         })
@@ -74,6 +80,7 @@ data class SpaceSyncSnapshot(
                     put("depth", n.depth)
                     put("updatedAt", n.updatedAt)
                     put("deletedAt", n.deletedAt ?: JSONObject.NULL)
+                    put("icon", n.icon ?: JSONObject.NULL)
                 })
             }
         })
@@ -117,6 +124,13 @@ data class SpaceSyncSnapshot(
                     collapsed = o.optBoolean("collapsed", true),
                     updatedAt = o.optLong("updatedAt", System.currentTimeMillis()),
                     deletedAt = tombstone(o),
+                    emoji = o.optString("emoji").takeUnless { it.isBlank() || it == "null" },
+                    colorC = o.optLong("colorC", Long.MIN_VALUE)
+                        .takeIf { it != Long.MIN_VALUE && !o.isNull("colorC") },
+                    gradientAngle = o.optDouble("gradientAngle", 0.0).toFloat(),
+                    blur = o.optDouble("blur", 0.0).toFloat(),
+                    grain = o.optDouble("grain", 0.0).toFloat(),
+                    themePreset = o.optString("themePreset").takeUnless { it.isBlank() || it == "null" },
                 )
             }
             val essentials = mutableListOf<Essential>()
@@ -154,6 +168,7 @@ data class SpaceSyncSnapshot(
                     depth = o.optInt("depth", 0),
                     updatedAt = o.optLong("updatedAt", System.currentTimeMillis()),
                     deletedAt = tombstone(o),
+                    icon = o.optString("icon").takeUnless { it.isBlank() || it == "null" },
                 )
             }
             val syncedTabs = mutableListOf<TabSyncRecord>()

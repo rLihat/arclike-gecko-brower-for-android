@@ -29,6 +29,19 @@ data class Space(
     val updatedAt: Long = System.currentTimeMillis(),
     /** Soft-delete timestamp; non-null = tombstoned. */
     val deletedAt: Long? = null,
+    // Zen parity (defaults keep old spaces valid; no schema break)
+    /** Unicode emoji override; when set it wins over [icon]. Zen `workspace.icon`. */
+    val emoji: String? = null,
+    /** Third gradient stop (ARGB); null = 2-way gradient. Zen allows up to 3. */
+    val colorC: Long? = null,
+    /** Gradient angle in degrees (Zen `zen-gradient-generator`). */
+    val gradientAngle: Float = 0f,
+    /** Background blur amount 0..1 (Zen space theme `blur`). */
+    val blur: Float = 0f,
+    /** Film-grain intensity 0..1 (Zen space theme `texture`/grain). */
+    val grain: Float = 0f,
+    /** Named theme preset id, when picked from presets. */
+    val themePreset: String? = null,
 ) {
     companion object {
         /**
@@ -40,8 +53,28 @@ data class Space(
     }
 }
 
-/** Icon keys offered when creating or editing a space (Lucide glyphs available in the app). */
-val SpaceIcons = listOf("plus", "globe", "tabs", "folder", "sparkles", "lightbulb", "palette", "shield", "mask", "gear")
+/**
+ * Space icons. Zen uses one picker: Unicode emoji OR a bundled MPL-2.0 SVG
+ * (`SVG_ICONS`, files `zen-icons/selectable/<name>`), `allowNone` → letter/dot.
+ */
+val SpaceIcons = listOf(
+    "plus", "globe", "tabs", "folder", "sparkles", "lightbulb", "palette", "shield", "mask", "gear",
+    "airplane.svg", "american-football.svg", "baseball.svg", "basket.svg",
+    "bed.svg", "bell.svg", "bookmark.svg", "book.svg", "briefcase.svg", "brush.svg",
+    "bug.svg", "build.svg", "cafe.svg", "call.svg", "card.svg", "chat.svg",
+    "checkbox.svg", "circle.svg", "cloud.svg", "code.svg", "coins.svg", "construct.svg",
+    "cutlery.svg", "egg.svg", "extension-puzzle.svg", "eye.svg", "fast-food.svg", "fish.svg",
+    "flag.svg", "flame.svg", "flask.svg", "folder.svg", "game-controller.svg", "globe-1.svg",
+    "globe.svg", "grid-2x2.svg", "grid-3x3.svg", "heart.svg", "ice-cream.svg", "image.svg",
+    "inbox.svg", "key.svg", "layers.svg", "leaf.svg", "lightning.svg", "location.svg",
+    "lock-closed.svg", "logo-rss.svg", "logo-usd.svg", "mail.svg", "map.svg", "megaphone.svg",
+    "moon.svg", "music.svg", "navigate.svg", "nuclear.svg", "page.svg", "palette.svg",
+    "paw.svg", "people.svg", "pizza.svg", "planet.svg", "present.svg", "rocket.svg",
+    "school.svg", "shapes.svg", "shirt.svg", "skull.svg", "squares.svg", "square.svg",
+    "star-1.svg", "star.svg", "stats-chart.svg", "sun.svg", "tada.svg", "terminal.svg",
+    "ticket.svg", "time.svg", "trash.svg", "triangle.svg", "video.svg", "volume-high.svg",
+    "wallet.svg", "warning.svg", "water.svg", "weight.svg",
+)
 
 /** Firefox contextual-identity presets (association only — GeckoView has no cookie jars). */
 data class ContainerPreset(val key: String, val label: String, val color: Long, val icon: String)
@@ -112,6 +145,8 @@ data class PinNode(
     val depth: Int = 0,
     val updatedAt: Long = System.currentTimeMillis(),
     val deletedAt: Long? = null,
+    /** Folder/pin icon override (Zen pinned-folder icon; emoji or SVG key). */
+    val icon: String? = null,
 ) {
     companion object {
         const val MAX_DEPTH = 3
