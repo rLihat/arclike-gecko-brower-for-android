@@ -1351,15 +1351,16 @@ private fun DownloadChip(
     modifier: Modifier = Modifier,
 ) {
     val c = LocalArc.current
+    val reduceMotion = rememberReduceMotion()
     val active = vm.activeDownloads
     val progress = vm.downloadRingProgress
     val pulse = remember { Animatable(1f) }
     LaunchedEffect(vm.chipPulse) {
         if (vm.chipPulse == 0 || active.isEmpty()) return@LaunchedEffect
         pulse.snapTo(1f)
-        pulse.animateTo(1.22f, tween(100, easing = CubicBezierEasing(0.2f, 0.9f, 0.25f, 1.08f)))
-        pulse.animateTo(0.94f, tween(140))
-        pulse.animateTo(1f, tween(240))
+        pulse.animateTo(1.22f, fastSpring(reduceMotion))
+        pulse.animateTo(0.94f, fastSpring(reduceMotion))
+        pulse.animateTo(1f, fastSpring(reduceMotion))
     }
     val bob by rememberInfiniteTransition(label = "dlBob").animateFloat(
         initialValue = 0f,
