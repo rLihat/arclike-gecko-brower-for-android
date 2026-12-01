@@ -925,26 +925,32 @@ private fun ChromeOverlay(
 
                 override suspend fun onPreFling(available: Velocity): Velocity {
                     if (!open || dyPx == 0f) return Velocity.Zero
+                    // Snapshot + reset first; then queue on the SAME scope as
+                    // the scrub snapTos so ordering is FIFO and a queued snap
+                    // can't cancel the settle animation.
+                    val wasRubberBand = dyPx < 0f
+                    dyPx = 0f
                     val vDown = available.y
                     val p = sheetProgress.value
-                    if (dyPx < 0f) {
-                        // Rubber band released: settle back to the open sheet.
-                        sheetProgress.animateTo(1f, spatialSpring(reduceMotion))
-                    } else if (shouldCloseSheet(p, vDown)) {
-                        sheetProgress.animateTo(
-                            0f,
-                            spatialSpring(reduceMotion),
-                            initialVelocity = -velocityToProgress(vDown, sheetDragPx),
-                        )
-                        vm.closeOverlay()
-                    } else {
-                        sheetProgress.animateTo(
-                            1f,
-                            spatialSpring(reduceMotion),
-                            initialVelocity = -velocityToProgress(vDown, sheetDragPx),
-                        )
+                    sheetScope.launch {
+                        if (wasRubberBand) {
+                            // Rubber band released: settle back to the open sheet.
+                            sheetProgress.animateTo(1f, spatialSpring(reduceMotion))
+                        } else if (shouldCloseSheet(p, vDown)) {
+                            sheetProgress.animateTo(
+                                0f,
+                                spatialSpring(reduceMotion),
+                                initialVelocity = -velocityToProgress(vDown, sheetDragPx),
+                            )
+                            vm.closeOverlay()
+                        } else {
+                            sheetProgress.animateTo(
+                                1f,
+                                spatialSpring(reduceMotion),
+                                initialVelocity = -velocityToProgress(vDown, sheetDragPx),
+                            )
+                        }
                     }
-                    dyPx = 0f
                     return available
                 }
 
