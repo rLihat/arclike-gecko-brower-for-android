@@ -8,6 +8,7 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.BackEventCompat
 import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.animation.core.Animatable
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -23,6 +24,8 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.example.geckobrowser.ui.BrowserRoot
 import com.example.geckobrowser.ui.GlassLayers
+import com.example.geckobrowser.ui.rememberReduceMotion
+import com.example.geckobrowser.ui.spatialSpring
 
 class MainActivity : ComponentActivity() {
 
@@ -115,7 +118,11 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            BrowserRoot(vm, onPickAddon = {
+            // Single shared overlay-morph progress (same state as ChromeOverlay).
+            val sheetProgress = remember { Animatable(0f) }
+            val reduceMotion = rememberReduceMotion()
+
+            BrowserRoot(vm, sheetProgress = sheetProgress, onPickAddon = {
                 addonPicker.launch(
                     arrayOf(
                         "application/x-xpinstall",
@@ -129,8 +136,22 @@ class MainActivity : ComponentActivity() {
             // Predictive Back (API 33+): collect progress, complete -> back,
             // cancellation -> no state change. Clear-all-tabs popup is X-only.
             PredictiveBackHandler(enabled = true) { progress: kotlinx.coroutines.flow.Flow<BackEventCompat> ->
+                // A sheet/full-screen that lives on `sheetProgress`. Page history
+                // (overlay == None) and the tab switcher are NOT scrubbed and
+                // get no page animation; last-page exit is left unconsumed.
+                val sheetOpen = vm.overlay != Overlay.None && vm.overlay != Overlay.Tabs
                 try {
-                    progress.collect { /* progress available for UI; state unchanged */ }
+                    progress.collect { event ->
+                        if (sheetOpen) {
+                            // Scrub the SAME progress the sheet renders from.
+                            val p = (1f - 0.6f * event.progress).coerceIn(0f, 1f)
+                            sheetProgress.snapTo(p)
+                        }
+                    }
+                    // Release: spring out to closed, THEN commit. No action if
+                    // this isn't a consumed sheet back. Page history has no
+                    // page animation; last-page exit is not consumed.
+                    if (sheetOpen) sheetProgress.animateTo(0f, spatialSpring(reduceMotion))
                     if (!vm.clearAllPrompt) {
                         val consumed = vm.onBackPressed()
                         if (!consumed) {
@@ -144,7 +165,14 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 } catch (e: kotlin.coroutines.cancellation.CancellationException) {
-                    // Gesture cancelled: reset nothing, rethrow.
+                    // Gesture cancelled: spring back to fully open, run no
+                    // action, rethrow. NonCancellable so the spring still runs.
+                    val sheetOpen = vm.overlay != Overlay.None && vm.overlay != Overlay.Tabs
+                    if (sheetOpen) {
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                            sheetProgress.animateTo(1f, spatialSpring(reduceMotion))
+                        }
+                    }
                     throw e
                 }
             }

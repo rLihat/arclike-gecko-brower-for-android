@@ -133,6 +133,7 @@ fun BrowserApp(
     vm: BrowserViewModel,
     onPickAddon: () -> Unit,
     onExit: () -> Unit,
+    sheetProgress: Animatable<Float>,
 ) {
     val liveHost = BrowserViewModel.hostOf(vm.activeTab?.url.orEmpty())
     val liveAccent = if (liveHost.isNotBlank()) faviconAccent(liveHost) else null
@@ -417,7 +418,7 @@ fun BrowserApp(
                 // blur layer was unstable on device (crashes), so GeckoView
                 // surfaces use the proven snapshot/tint path again.
                 CompositionLocalProvider(LocalArc provides chromeColors) {
-                    ChromeOverlay(vm, immersive, pageFrost)
+                    ChromeOverlay(vm, immersive, pageFrost, sheetProgress)
                 }
                 Box(
                     Modifier
@@ -671,6 +672,7 @@ private fun ChromeOverlay(
     vm: BrowserViewModel,
     immersive: Boolean,
     pageFrost: ImageBitmap? = null,
+    sheetProgress: Animatable<Float>,
 ) {
     val c = LocalArc.current
     val frostOn = LocalFrost.current
@@ -721,7 +723,6 @@ private fun ChromeOverlay(
         // sheet. Width/height/bottom/corner-radii/scrim/content-alpha/rise are
         // all lerp()'d from this single value; gestures read & write it. Springs
         // continue from the current value+velocity on re-trigger (no restart).
-        val sheetProgress = remember { Animatable(0f) }
         LaunchedEffect(open) {
             if (open) {
                 panelVisible = true
