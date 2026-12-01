@@ -200,7 +200,7 @@ object BrowserFiles {
                             colorA = o.optLong("colorA", 0L),
                             colorB = o.optLong("colorB", 0L),
                             sortIndex = o.optInt("sortIndex", 0),
-                            icon = o.optString("icon").ifBlank { "plus" },
+                            icon = o.optString("icon").ifBlank { SpaceIconNone },
                             container = o.optString("container").ifBlank { "none" },
                             collapsed = o.optBoolean("collapsed", true),
                             updatedAt = o.optLong("updatedAt", System.currentTimeMillis()),

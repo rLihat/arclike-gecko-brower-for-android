@@ -517,7 +517,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Creates a space and persists it. Returns the new space. */
-    fun createSpace(name: String, letter: String, colorA: Long, colorB: Long, icon: String = "plus", container: String = "none"): Space {
+    fun createSpace(name: String, letter: String, colorA: Long, colorB: Long, icon: String = SpaceIconNone, container: String = "none"): Space {
         val space = Space(
             id = UUID.randomUUID(),
             name = name,

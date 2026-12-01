@@ -20,8 +20,13 @@ data class Space(
     /** Avatar gradient end (ARGB). */
     val colorB: Long,
     val sortIndex: Int = 0,
-    /** Lucide icon key (plus, globe, star, briefcase, music, heart, code, home). */
-    val icon: String = "plus",
+    /**
+     * Icon key: a bundled Zen MPL-2.0 SVG name, a Unicode emoji, or
+     * [SpaceIconNone] ("") for no icon (name then occupies the space).
+     * Old Lucide keys are still read for backward compatibility but no longer
+     * offered in the picker.
+     */
+    val icon: String = SpaceIconNone,
     /** Firefox container association (metadata only under GeckoView). */
     val container: String = "none",
     /** Pins start collapsed (v5 mockup), expanded by tapping the header. */
@@ -58,7 +63,6 @@ data class Space(
  * (`SVG_ICONS`, files `zen-icons/selectable/<name>`), `allowNone` → letter/dot.
  */
 val SpaceIcons = listOf(
-    "plus", "globe", "tabs", "folder", "sparkles", "lightbulb", "palette", "shield", "mask", "gear",
     "airplane.svg", "american-football.svg", "baseball.svg", "basket.svg",
     "bed.svg", "bell.svg", "bookmark.svg", "book.svg", "briefcase.svg", "brush.svg",
     "bug.svg", "build.svg", "cafe.svg", "call.svg", "card.svg", "chat.svg",
@@ -74,6 +78,14 @@ val SpaceIcons = listOf(
     "star-1.svg", "star.svg", "stats-chart.svg", "sun.svg", "tada.svg", "terminal.svg",
     "ticket.svg", "time.svg", "trash.svg", "triangle.svg", "video.svg", "volume-high.svg",
     "wallet.svg", "warning.svg", "water.svg", "weight.svg",
+)
+
+/** Sentinel for "no icon"; name then occupies where the icon would be. */
+const val SpaceIconNone: String = ""
+
+/** @deprecated old Lucide keys; still read, never offered. */
+val DeprecatedSpaceIcons = listOf(
+    "plus", "globe", "tabs", "folder", "sparkles", "lightbulb", "palette", "shield", "mask", "gear",
 )
 
 /** Firefox contextual-identity presets (association only — GeckoView has no cookie jars). */

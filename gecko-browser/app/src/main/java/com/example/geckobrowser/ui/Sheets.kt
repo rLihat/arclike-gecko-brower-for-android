@@ -995,7 +995,8 @@ private fun RowScope.MenuAction(
 
 /* ------------------------------------------------------------- spaces (phase 1) */
 
-/** Lucide icon paths for a space's icon key. */
+/** @deprecated Old Lucide space icons are no longer offered; Zen SVG/emoji/none are. Kept for reading existing data. */
+@Deprecated("Use Zen SVG icons, emoji, or SpaceIconNone", level = DeprecationLevel.WARNING)
 private fun spaceIcon(key: String) = when (key) {
     "globe" -> Ico.globe
     "tabs" -> Ico.tabs
@@ -1009,7 +1010,7 @@ private fun spaceIcon(key: String) = when (key) {
     else -> Ico.plus
 }
 
-/** Renders a space/folder icon: Unicode emoji, Zen MPL-2.0 SVG, or Lucide glyph. */
+/** Renders a space/folder icon: Unicode emoji, Zen MPL-2.0 SVG, or nothing. */
 @Composable
 private fun SpaceIconView(
     key: String?,
@@ -1018,6 +1019,9 @@ private fun SpaceIconView(
     size: androidx.compose.ui.unit.Dp,
     fallbackKey: String = "plus",
 ) {
+    val hasIcon = !emoji.isNullOrBlank() ||
+        (!key.isNullOrBlank() && key != com.example.geckobrowser.SpaceIconNone)
+    if (!hasIcon) return // no icon: let the name occupy the space
     when {
         !emoji.isNullOrBlank() -> androidx.compose.material3.Text(
             emoji!!, color = tint,
@@ -1025,7 +1029,8 @@ private fun SpaceIconView(
         )
         key != null && key.endsWith(".svg") ->
             ZenIcon(key, tint, size, fallback = { Glyph(spaceIcon(fallbackKey), tint, size = size, strokeWidth = 2f) })
-        key != null && key !in com.example.geckobrowser.SpaceIcons && key.isNotBlank() ->
+        key != null && key !in com.example.geckobrowser.SpaceIcons &&
+            key !in com.example.geckobrowser.DeprecatedSpaceIcons && key.isNotBlank() ->
             androidx.compose.material3.Text(key, color = tint, fontSize = (size.value * 0.8f).sp, maxLines = 1)
         else -> Glyph(spaceIcon(key ?: fallbackKey), tint, size = size, strokeWidth = 2f)
     }
@@ -1076,16 +1081,20 @@ private fun SpaceRow(vm: BrowserViewModel, c: ArcColors, expanded: Boolean, onTo
             .semantics { contentDescription = "Space ${space.name}, swipe left/right to switch spaces" },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            Modifier
-                .size(discSize)
-                .clip(RoundedCornerShape(if (expanded) 11.dp else 8.dp))
-                .background(spaceGradient(space)),
-            contentAlignment = Alignment.Center,
-        ) {
-            SpaceIconView(space.icon, space.emoji, Color.White, 17.dp)
+        val hasSpaceIcon = !space.emoji.isNullOrBlank() ||
+            (space.icon.isNotBlank() && space.icon != com.example.geckobrowser.SpaceIconNone)
+        if (hasSpaceIcon) {
+            Box(
+                Modifier
+                    .size(discSize)
+                    .clip(RoundedCornerShape(if (expanded) 11.dp else 8.dp))
+                    .background(spaceGradient(space)),
+                contentAlignment = Alignment.Center,
+            ) {
+                SpaceIconView(space.icon, space.emoji, Color.White, 17.dp)
+            }
+            Spacer(Modifier.width(10.dp))
         }
-        Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(space.name, color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
                 maxLines = 1, modifier = Modifier.alpha(nameAlpha.value))
@@ -1120,7 +1129,7 @@ private fun SpaceManager(
     // space here: Save would then overwrite that space instead of creating one.
     val selected = spaces.firstOrNull { it.id == selectedId }
     var name by remember { mutableStateOf(selected?.name.orEmpty()) }
-    var icon by remember { mutableStateOf(selected?.icon ?: "plus") }
+    var icon by remember { mutableStateOf(selected?.icon ?: com.example.geckobrowser.SpaceIconNone) }
     var container by remember { mutableStateOf(selected?.container ?: "none") }
     var containerExpanded by remember { mutableStateOf(false) }
     var cA by remember { mutableLongStateOf(selected?.colorA ?: DEFAULT_SPACE_C1) }
@@ -1210,6 +1219,23 @@ private fun SpaceManager(
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
+                    // No-icon option first (Zen `allowNone`); name then occupies the space.
+                    run {
+                        val on = icon == com.example.geckobrowser.SpaceIconNone
+                        Box(
+                            Modifier
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(9.dp))
+                                .background(if (on) c.chipStrong else c.chip)
+                                .border(2.dp, if (on) c.accent else Color.Transparent, RoundedCornerShape(9.dp))
+                                .clickable { icon = com.example.geckobrowser.SpaceIconNone },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            androidx.compose.material3.Text(
+                                "∅", color = if (on) c.accent else c.muted, fontSize = 14.sp,
+                            )
+                        }
+                    }
                     SpaceIcons.forEach { key ->
                         val on = key == icon
                         Box(
@@ -1313,7 +1339,7 @@ private fun SpaceManager(
                         ManagerButton("+ New") {
                             // Blank draft: the next Save creates a new space.
                             selectedId = java.util.UUID(0, 0)
-                            name = "Space"; icon = "plus"; container = "none"
+                            name = "Space"; icon = com.example.geckobrowser.SpaceIconNone; container = "none"
                             cA = DEFAULT_SPACE_C1; cB = DEFAULT_SPACE_C2
                         }
                     }
@@ -1462,7 +1488,11 @@ private fun PinNodeRow(vm: BrowserViewModel, node: PinNode, c: ArcColors, depth:
                     .sortedBy { it.sortIndex }
                 val rot by animateFloatAsState(if (node.collapsed) 0f else 90f, tween(140), label = "folderChevron")
                 Box(Modifier.size(28.dp).clip(RoundedCornerShape(6.dp)).background(c.chip), contentAlignment = Alignment.Center) {
-                    SpaceIconView(node.icon, null, c.accent, 17.dp, fallbackKey = "folder")
+                    if (node.icon.isNullOrBlank() || node.icon == com.example.geckobrowser.SpaceIconNone) {
+                        Glyph(Ico.folder, c.accent, size = 17.dp, strokeWidth = 1.9f)
+                    } else {
+                        SpaceIconView(node.icon, null, c.accent, 17.dp, fallbackKey = "folder")
+                    }
                 }
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
