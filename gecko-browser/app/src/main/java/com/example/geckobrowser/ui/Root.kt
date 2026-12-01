@@ -700,6 +700,9 @@ private fun ChromeOverlay(
             // v5: expanding the space card grows the sheet to fill the screen.
             (overlay == Overlay.Search && vm.searchExpanded)
 
+        var lastSheet by remember { mutableStateOf(Overlay.Menu) }
+        if (open) lastSheet = overlay
+
         // Sheet rect ("to" of the morph) is independent of `open`; `open` only
         // drives sheetProgress. Use the last sheet while closing so `to` doesn't
         // snap back to the pill before progress has animated down to 0.
@@ -713,8 +716,6 @@ private fun ChromeOverlay(
             activeSheet == Overlay.ReleaseNotes ||
             (activeSheet == Overlay.Search && vm.searchExpanded)
 
-        var lastSheet by remember { mutableStateOf(Overlay.Menu) }
-        if (open) lastSheet = overlay
         var panelVisible by remember { mutableStateOf(false) }
         // ONE progress float per overlay morph: 0f = collapsed pill, 1f = open
         // sheet. Width/height/bottom/corner-radii/scrim/content-alpha/rise are
