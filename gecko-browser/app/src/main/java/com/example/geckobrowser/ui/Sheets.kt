@@ -3,10 +3,10 @@
 import androidx.activity.BackEventCompat
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -159,6 +159,7 @@ fun SearchSheet(
     onExpandedChange: ((Boolean) -> Unit)? = null,
 ) {
     val c = LocalArc.current
+    val reduceMotion = rememberReduceMotion()
     var expanded by remember { mutableStateOf(vm.searchExpanded) }
     // The field owns the text so a prefilled URL can arrive fully selected, and
     // so an inline completion can be shown as a selected suffix.
@@ -342,20 +343,30 @@ fun SearchSheet(
         // out of view by the expanded space list.
         AnimatedVisibility(
             visible = engineMenu,
-            enter = fadeIn(tween(150)) +
+            enter = fadeIn(if (reduceMotion) snap<Float>() else fadeTween(150)) +
                 scaleIn(
                     initialScale = 0.9f,
                     transformOrigin = TransformOrigin(0.5f, 0f),
-                    animationSpec = tween(260),
+                    animationSpec = if (reduceMotion) snap()
+                    else spring(Motion.SPATIAL_DAMPING, Motion.SPATIAL_STIFFNESS),
                 ) +
-                expandVertically(animationSpec = tween(260), expandFrom = Alignment.Top),
-            exit = fadeOut(tween(110)) +
+                expandVertically(
+                    animationSpec = if (reduceMotion) snap()
+                    else spring(Motion.SPATIAL_DAMPING, Motion.SPATIAL_STIFFNESS),
+                    expandFrom = Alignment.Top,
+                ),
+            exit = fadeOut(if (reduceMotion) snap<Float>() else fadeTween(110)) +
                 scaleOut(
                     targetScale = 0.96f,
                     transformOrigin = TransformOrigin(0.5f, 0f),
-                    animationSpec = tween(150),
+                    animationSpec = if (reduceMotion) snap()
+                    else spring(Motion.SPATIAL_DAMPING, Motion.SPATIAL_STIFFNESS),
                 ) +
-                shrinkVertically(animationSpec = tween(160), shrinkTowards = Alignment.Top),
+                shrinkVertically(
+                    animationSpec = if (reduceMotion) snap()
+                    else spring(Motion.SPATIAL_DAMPING, Motion.SPATIAL_STIFFNESS),
+                    shrinkTowards = Alignment.Top,
+                ),
         ) {
             Box(
                 Modifier.fillMaxWidth().padding(top = 6.dp),
@@ -439,10 +450,18 @@ fun SearchSheet(
 
         AnimatedVisibility(
             visible = vm.essentialsSorted.isNotEmpty(),
-            enter = fadeIn(tween(150)) +
-                expandVertically(animationSpec = tween(240), expandFrom = Alignment.Top),
-            exit = fadeOut(tween(110)) +
-                shrinkVertically(animationSpec = tween(150), shrinkTowards = Alignment.Top),
+            enter = fadeIn(if (reduceMotion) snap<Float>() else fadeTween(150)) +
+                expandVertically(
+                    animationSpec = if (reduceMotion) snap()
+                    else spring(Motion.SPATIAL_DAMPING, Motion.SPATIAL_STIFFNESS),
+                    expandFrom = Alignment.Top,
+                ),
+            exit = fadeOut(if (reduceMotion) snap<Float>() else fadeTween(110)) +
+                shrinkVertically(
+                    animationSpec = if (reduceMotion) snap()
+                    else spring(Motion.SPATIAL_DAMPING, Motion.SPATIAL_STIFFNESS),
+                    shrinkTowards = Alignment.Top,
+                ),
         ) {
             EssentialRow(vm)
         }
@@ -466,11 +485,23 @@ fun SearchSheet(
 
         AnimatedVisibility(
             visible = rows.isNotEmpty() && !engineMenu && !expanded,
-            enter = fadeIn(tween(160)) +
-                slideInVertically(initialOffsetY = { it / 2 }, animationSpec = tween(260)) +
-                expandVertically(animationSpec = tween(260), expandFrom = Alignment.Top),
-            exit = fadeOut(tween(110)) +
-                shrinkVertically(animationSpec = tween(160), shrinkTowards = Alignment.Top),
+            enter = fadeIn(if (reduceMotion) snap<Float>() else fadeTween(160)) +
+                slideInVertically(
+                    initialOffsetY = { it / 2 },
+                    animationSpec = if (reduceMotion) snap()
+                    else spring(Motion.SPATIAL_DAMPING, Motion.SPATIAL_STIFFNESS),
+                ) +
+                expandVertically(
+                    animationSpec = if (reduceMotion) snap()
+                    else spring(Motion.SPATIAL_DAMPING, Motion.SPATIAL_STIFFNESS),
+                    expandFrom = Alignment.Top,
+                ),
+            exit = fadeOut(if (reduceMotion) snap<Float>() else fadeTween(110)) +
+                shrinkVertically(
+                    animationSpec = if (reduceMotion) snap()
+                    else spring(Motion.SPATIAL_DAMPING, Motion.SPATIAL_STIFFNESS),
+                    shrinkTowards = Alignment.Top,
+                ),
         ) {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
                 Spacer(Modifier.height(8.dp))
@@ -1059,15 +1090,28 @@ private fun SpaceRow(vm: BrowserViewModel, c: ArcColors, expanded: Boolean, onTo
     val idx = spaces.indexOfFirst { it.id == vm.activeSpaceId }.coerceIn(0, spaces.lastIndex)
     val space = spaces[idx]
     var showManager by remember { mutableStateOf(false) }
+    val reduceMotion = rememberReduceMotion()
     // v5: the card and its disc grow as the sheet fills the screen; the chevron
     // morphs from down (collapsed) to up (expanded).
-    val cardH by animateDpAsState(if (expanded) 58.dp else 46.dp, tween(380), label = "spaceCardH")
-    val discSize by animateDpAsState(if (expanded) 38.dp else 32.dp, tween(380), label = "spaceDisc")
-    val chevronAngle by animateFloatAsState(if (expanded) 0f else 180f, tween(300), label = "spaceChevron")
+    val cardH by animateDpAsState(
+        if (expanded) 58.dp else 46.dp,
+        if (reduceMotion) snap() else spring(Motion.SPATIAL_DAMPING, Motion.SPATIAL_STIFFNESS),
+        label = "spaceCardH",
+    )
+    val discSize by animateDpAsState(
+        if (expanded) 38.dp else 32.dp,
+        if (reduceMotion) snap() else spring(Motion.SPATIAL_DAMPING, Motion.SPATIAL_STIFFNESS),
+        label = "spaceDisc",
+    )
+    val chevronAngle by animateFloatAsState(
+        if (expanded) 0f else 180f,
+        if (reduceMotion) snap() else spring(Motion.SPATIAL_DAMPING, Motion.SPATIAL_STIFFNESS),
+        label = "spaceChevron",
+    )
     val nameAlpha = remember { androidx.compose.animation.core.Animatable(1f) }
     LaunchedEffect(space.id) {
-        nameAlpha.animateTo(0f, tween(160, easing = LinearEasing))
-        nameAlpha.animateTo(1f, tween(160, easing = LinearEasing))
+        nameAlpha.animateTo(0f, if (reduceMotion) snap() else fadeTween(160))
+        nameAlpha.animateTo(1f, if (reduceMotion) snap() else fadeTween(160))
     }
     Row(
         Modifier
@@ -1738,6 +1782,7 @@ private fun SwipeDismissTab(
     content: @Composable () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    val reduceMotion = rememberReduceMotion()
     val offsetX = remember(key) { Animatable(0f) }
     val density = LocalDensity.current
     val threshold = with(density) { 72.dp.toPx() }
@@ -1774,14 +1819,23 @@ private fun SwipeDismissTab(
                             if (kotlin.math.abs(offsetX.value) >= threshold) {
                                 val target = if (offsetX.value < 0f) -exit else exit
                                 scope.launch {
-                                    offsetX.animateTo(target, tween(160))
+                                    offsetX.animateTo(
+                                        target,
+                                        if (reduceMotion) snap() else fastSpring(),
+                                    )
                                     onDismiss()
                                 }
                             } else {
-                                scope.launch { offsetX.animateTo(0f, tween(220)) }
+                                scope.launch {
+                                    offsetX.animateTo(0f, if (reduceMotion) snap() else fastSpring())
+                                }
                             }
                         },
-                        onDragCancel = { scope.launch { offsetX.animateTo(0f, tween(220)) } },
+                        onDragCancel = {
+                            scope.launch {
+                                offsetX.animateTo(0f, if (reduceMotion) snap() else fastSpring())
+                            }
+                        },
                     )
                 },
         ) { content() }
