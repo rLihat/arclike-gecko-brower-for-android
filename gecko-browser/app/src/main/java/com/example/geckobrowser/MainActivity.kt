@@ -6,7 +6,8 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.BackHandler
+import androidx.activity.BackEventCompat
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -125,16 +126,26 @@ class MainActivity : ComponentActivity() {
                 )
             }, onExit = { finish() })
 
-            BackHandler {
-                val consumed = vm.onBackPressed()
-                if (!consumed) {
-                    val tab = vm.activeTab
-                    if (tab != null && tab.canGoBack) {
-                        vm.goBack()
-                    } else {
-                        vm.requestExitWithPrivateTabs()
-                        if (!vm.exitConfirm) finish()
+            // Predictive Back (API 33+): collect progress, complete -> back,
+            // cancellation -> no state change. Clear-all-tabs popup is X-only.
+            PredictiveBackHandler(enabled = true) { progress: kotlinx.coroutines.flow.Flow<BackEventCompat> ->
+                try {
+                    progress.collect { /* progress available for UI; state unchanged */ }
+                    if (!vm.clearAllPrompt) {
+                        val consumed = vm.onBackPressed()
+                        if (!consumed) {
+                            val tab = vm.activeTab
+                            if (tab != null && tab.canGoBack) {
+                                vm.goBack()
+                            } else {
+                                vm.requestExitWithPrivateTabs()
+                                if (!vm.exitConfirm) finish()
+                            }
+                        }
                     }
+                } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+                    // Gesture cancelled: reset nothing, rethrow.
+                    throw e
                 }
             }
         }

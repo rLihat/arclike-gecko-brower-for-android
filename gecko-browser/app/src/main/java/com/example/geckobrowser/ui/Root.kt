@@ -663,6 +663,9 @@ private val frostedSheets = setOf(
     Overlay.Search, Overlay.Menu, Overlay.ExtensionMenu,
 )
 
+/** Sheets that can be dragged DOWNWARD to dismiss; content doesn't reflow. */
+private val dragDismissSheets = setOf(Overlay.Search, Overlay.Menu)
+
 @Composable
 private fun ChromeOverlay(
     vm: BrowserViewModel,
@@ -841,6 +844,9 @@ private fun ChromeOverlay(
         )
         val rises = lastSheet == Overlay.Search || lastSheet == Overlay.Menu
 
+        // Drag-to-dismiss: downward only, whole sheet translates, content stays put.
+        var dragOffsetY by remember { mutableStateOf(0.dp) }
+
         if (panelVisible) {
             val expandedW = screenW
             val collapsedW = screenW * 0.7f
@@ -878,6 +884,7 @@ private fun ChromeOverlay(
                     .padding(bottom = bottom)
                     .width(w)
                     .height(h)
+                    .offset(y = if (lastSheet in dragDismissSheets) dragOffsetY else 0.dp)
                     .clip(RoundedCornerShape(topR, topR, bottomR, bottomR))
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
@@ -902,6 +909,29 @@ private fun ChromeOverlay(
                 // the window keeps the live, sharp page. Without a snapshot the
                 // panel must still be opaque: a translucent tint over the live
                 // page turned the sheet's text into a layer cake.
+                if (lastSheet in dragDismissSheets && open && !vm.clearAllPrompt) {
+                    Box(
+                        Modifier
+                            .align(Alignment.TopCenter)
+                            .fillMaxWidth()
+                            .height(28.dp)
+                            .pointerInput(lastSheet, open) {
+                                detectVerticalDragGestures(
+                                    onDragEnd = {
+                                        if (dragOffsetY >= 110.dp) vm.closeOverlay()
+                                        dragOffsetY = 0.dp
+                                    },
+                                    onDragCancel = { dragOffsetY = 0.dp },
+                                ) { _, dragAmount ->
+                                    if (!open) return@detectVerticalDragGestures
+                                    val d = this.density
+                                    dragOffsetY = with(d) {
+                                        (dragOffsetY.toPx() + dragAmount).coerceAtLeast(0f).toDp()
+                                    }
+                                }
+                            },
+                    )
+                }
                 if (!closing && frostOn && lastSheet in frostedSheets) {
                     val frozen = backdrop
                     if (frozen != null) {
