@@ -1552,8 +1552,8 @@ private fun DownloadChip(
 
     AnimatedVisibility(
         visible = visible,
-        enter = popupEnter(false),
-        exit = popupExit(false),
+        enter = popupEnter(reduceMotion),
+        exit = popupExit(reduceMotion),
         modifier = modifier,
     ) {
         Box(

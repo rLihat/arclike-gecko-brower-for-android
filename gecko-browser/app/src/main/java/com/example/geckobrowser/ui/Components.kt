@@ -111,19 +111,25 @@ internal val morphEasing = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)
 
 /** The one enter animation for every popup/banner/pill notification in the app.
  *  Spatial scale/slide use springs; alpha uses a short fade; reduced-motion
- *  snaps. No layout/position/colour change. */
+ *  snaps. No layout/position/colour change.
+ *
+ *  C1-C9 "one family": scale 0.92 -> 1 (origin at the anchor where the
+ *  container reports it), slide 1/6 toward the anchor, alpha over ~120ms. */
 internal fun popupEnter(reduceMotion: Boolean) =
     fadeIn(if (reduceMotion) snap<Float>() else fadeTween(120)) +
-        scaleIn(if (reduceMotion) snap<Float>() else spatialSpring(), initialScale = 0.96f) +
+        scaleIn(
+            if (reduceMotion) snap<Float>() else spatialSpring(),
+            initialScale = if (reduceMotion) 1f else 0.92f,
+        ) +
         slideInVertically(
             animationSpec = if (reduceMotion) snap<IntOffset>()
             else spring(dampingRatio = Motion.SPATIAL_DAMPING, stiffness = Motion.SPATIAL_STIFFNESS),
         ) { it / 6 }
 
 /** The one exit animation for every popup/banner/pill notification in the app.
- *  Faster spring scale to 0.96 + fade; reduced-motion snaps. */
+ *  Faster spring scale to 0.96 + short fade; reduced-motion snaps. */
 internal fun popupExit(reduceMotion: Boolean) =
-    fadeOut(if (reduceMotion) snap<Float>() else fadeTween(120)) +
+    fadeOut(if (reduceMotion) snap<Float>() else fadeTween(if (reduceMotion) 0 else 100)) +
         scaleOut(if (reduceMotion) snap<Float>() else fastSpring(), targetScale = 0.96f)
 
 /* ------------------------------------------------------------------ icons */
