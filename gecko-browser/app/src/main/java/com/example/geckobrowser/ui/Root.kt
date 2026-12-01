@@ -721,7 +721,10 @@ private fun ChromeOverlay(
         // sheet. Width/height/bottom/corner-radii/scrim/content-alpha/rise are
         // all lerp()'d from this single value; gestures read & write it. Springs
         // continue from the current value+velocity on re-trigger (no restart).
-        LaunchedEffect(open) {
+        // Key on the actual sheet, not just `open`. Predictive back can pop a
+        // full-height screen back to Menu while `open` stays true; without
+        // re-keying, sheetProgress could be left at 0 and hide menu content.
+        LaunchedEffect(open, activeSheet) {
             if (open) {
                 panelVisible = true
                 sheetProgress.animateTo(1f, spatialSpring(reduceMotion))
