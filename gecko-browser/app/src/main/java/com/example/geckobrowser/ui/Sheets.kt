@@ -1538,18 +1538,20 @@ private fun PinContextMenu(
             ) {
                 Text("Folder icon", color = c.text, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(bottom = 8.dp))
-                androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
-                    columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(5),
-                    modifier = Modifier.fillMaxWidth().height(200.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                Column(
+                    Modifier.fillMaxWidth().height(200.dp).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    androidx.compose.foundation.lazy.grid.items(com.example.geckobrowser.SpaceIcons) { key ->
-                        Box(
-                            Modifier.size(40.dp).clip(RoundedCornerShape(8.dp))
-                                .clickable { vm.setPinIcon(node.id, key); showIcons = false; onDismiss() },
-                            contentAlignment = Alignment.Center,
-                        ) { SpaceIconView(key, null, c.text, 18.dp, fallbackKey = "folder") }
+                    com.example.geckobrowser.SpaceIcons.chunked(5).forEach { row ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            row.forEach { key ->
+                                Box(
+                                    Modifier.size(40.dp).clip(RoundedCornerShape(8.dp))
+                                        .clickable { vm.setPinIcon(node.id, key); showIcons = false; onDismiss() },
+                                    contentAlignment = Alignment.Center,
+                                ) { SpaceIconView(key, null, c.text, 18.dp, fallbackKey = "folder") }
+                            }
+                        }
                     }
                 }
                 MenuItem(c, "Default folder icon") {
