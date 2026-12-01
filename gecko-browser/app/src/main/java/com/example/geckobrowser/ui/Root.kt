@@ -2968,7 +2968,9 @@ private fun BoxScope.NavPill(
                         },
                 )
             }
-            Crossfade(targetState = mode, animationSpec = tween(150), label = "pillSet") { m ->
+            // No tween: spring-driven swap. No layout/position change; pill icon
+            // set handoff uses the same spring token as other motion.
+            Crossfade(targetState = mode, animationSpec = fastSpring(reduceMotion), label = "pillSet") { m ->
                 when (m) {
                     PillMode.Search -> Box(
                         Modifier
