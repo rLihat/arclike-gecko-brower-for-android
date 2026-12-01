@@ -301,6 +301,7 @@ private fun HistoryRow(
     val haptics = LocalHapticFeedback.current
     var longPressed by remember { mutableStateOf(false) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val reduceMotion = rememberReduceMotion()
     // Track drag width so the red delete area shows only how far the finger has actually moved.
     var drag by remember(visit.id) { mutableFloatStateOf(0f) }
     val dismiss = remember(visit.id) { Animatable(0f) }
@@ -354,7 +355,7 @@ private fun HistoryRow(
                         onDragEnd = {
                             if (drag <= -threshold) {
                                 scope.launch {
-                                    dismiss.animateTo(1f, tween(220))
+                                    dismiss.animateTo(1f, fastSpring(reduceMotion))
                                     vm.deleteVisit(visit.id)
                                 }
                             } else {

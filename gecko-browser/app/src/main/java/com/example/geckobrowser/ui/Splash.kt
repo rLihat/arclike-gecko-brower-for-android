@@ -330,7 +330,7 @@ fun BrowserRoot(
         val elapsed = SystemClock.uptimeMillis() - start
         // Give the mark one visible beat, but never hold the browser back.
         if (!reduceMotion && elapsed < 420) delay(420 - elapsed)
-        handover.animateTo(1f, tween(if (reduceMotion) 0 else 340, easing = splashEasing))
+        handover.animateTo(1f, spatialSpring(reduceMotion))
         splashVisible = false
     }
 

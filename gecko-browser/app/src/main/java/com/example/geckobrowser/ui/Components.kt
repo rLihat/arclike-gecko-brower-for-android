@@ -411,7 +411,12 @@ fun DownloadFileTile(name: String, size: Dp = 42.dp, modifier: Modifier = Modifi
 @Composable
 fun ArcSwitch(checked: Boolean, onChange: (Boolean) -> Unit) {
     val c = LocalArc.current
-    val x by animateDpAsState(if (checked) 18.dp else 0.dp, tween(180), label = "knob")
+    val reduceMotion = rememberReduceMotion()
+    val x by animateDpAsState(
+        if (checked) 18.dp else 0.dp,
+        if (reduceMotion) snap() else spring(Motion.FAST_DAMPING, Motion.FAST_STIFFNESS),
+        label = "knob",
+    )
     Box(
         Modifier
             .size(width = 44.dp, height = 26.dp)

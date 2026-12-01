@@ -90,14 +90,15 @@ private val pins = listOf(
 @Composable
 fun HomeScreen(onSearch: () -> Unit, onOpen: (String) -> Unit) {
     val c = LocalArc.current
+    val reduceMotion = rememberReduceMotion()
     val progress = remember { Animatable(0f) }
     val offsetY = remember { Animatable(40f) }
     LaunchedEffect(Unit) {
         // Animate the logo up into view only on first show.
-        progress.animateTo(1f, tween(520, easing = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)))
+        progress.animateTo(1f, spatialSpring(reduceMotion))
     }
     LaunchedEffect(Unit) {
-        offsetY.animateTo(0f, tween(520, easing = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)))
+        offsetY.animateTo(0f, spatialSpring(reduceMotion))
     }
     // Ultra-minimal new-tab page: nothing but the brand mark. Tapping anywhere
     // opens search; there are no recents, pins or shortcuts.
