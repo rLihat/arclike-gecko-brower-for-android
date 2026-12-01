@@ -700,10 +700,13 @@ private fun EssentialRow(vm: BrowserViewModel) {
                             .clip(RoundedCornerShape(10.dp)),
                         contentAlignment = Alignment.Center,
                     ) {
-                        val faviconAlpha by animateFloatAsState(if (showUnpin) 0f else 1f, tween(140), label = "pinFaviconOut")
-                        val faviconScale by animateFloatAsState(if (showUnpin) 0.55f else 1f, tween(180), label = "pinFaviconScale")
-                        val unpinAlpha by animateFloatAsState(if (showUnpin) 1f else 0f, tween(140), label = "pinUnpinIn")
-                        val unpinScale by animateFloatAsState(if (showUnpin) 1f else 0.55f, tween(220), label = "pinUnpinScale")
+                        // Menu-only pin unpin morph: spatial scale uses spring,
+                        // not tween; alpha stays a short fade. No layout change.
+                        val pinReduceMotion = rememberReduceMotion()
+                        val faviconAlpha by animateFloatAsState(if (showUnpin) 0f else 1f, fadeSpec(pinReduceMotion), label = "pinFaviconOut")
+                        val faviconScale by animateFloatAsState(if (showUnpin) 0.55f else 1f, fastSpring(pinReduceMotion), label = "pinFaviconScale")
+                        val unpinAlpha by animateFloatAsState(if (showUnpin) 1f else 0f, fadeSpec(pinReduceMotion), label = "pinUnpinIn")
+                        val unpinScale by animateFloatAsState(if (showUnpin) 1f else 0.55f, fastSpring(pinReduceMotion), label = "pinUnpinScale")
                         Box(
                             Modifier
                                 .matchParentSize()
@@ -1596,7 +1599,12 @@ private fun PinNodeRow(vm: BrowserViewModel, node: PinNode, c: ArcColors, depth:
                 val children = vm.pinNodes
                     .filter { it.spaceId == node.spaceId && it.parentId == node.id && it.deletedAt == null }
                     .sortedBy { it.sortIndex }
-                val rot by animateFloatAsState(if (node.collapsed) 0f else 90f, tween(140), label = "folderChevron")
+                // Pin folder chevron: spring, not tween; no layout change.
+                val rot by animateFloatAsState(
+                    if (node.collapsed) 0f else 90f,
+                    fastSpring(rememberReduceMotion()),
+                    label = "folderChevron",
+                )
                 Box(Modifier.size(28.dp).clip(RoundedCornerShape(6.dp)).background(c.chip), contentAlignment = Alignment.Center) {
                     if (node.icon.isNullOrBlank() || node.icon == com.example.geckobrowser.SpaceIconNone) {
                         Glyph(Ico.folder, c.accent, size = 17.dp, strokeWidth = 1.9f)
