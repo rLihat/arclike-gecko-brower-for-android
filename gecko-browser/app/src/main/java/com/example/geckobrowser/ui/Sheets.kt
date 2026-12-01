@@ -1246,7 +1246,10 @@ private fun SpaceManager(
                 if (showIconPicker) {
                     androidx.compose.material3.AlertDialog(
                         onDismissRequest = { showIconPicker = false },
-                        title = { androidx.compose.material3.Text("Icon") },
+                        containerColor = c.menuCard,
+                        titleContentColor = c.text,
+                        textContentColor = c.text,
+                        title = { androidx.compose.material3.Text("Icon", color = c.text) },
                         text = {
                             Column(
                                 Modifier.fillMaxWidth().height(240.dp).verticalScroll(rememberScrollState()),
