@@ -125,7 +125,7 @@ fun GlassSurface(
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (pressed) 0.92f else 1f,
-        animationSpec = spring(),
+        animationSpec = fastSpring(rememberReduceMotion()),
         label = "glassPress",
     )
     Box(
