@@ -236,6 +236,21 @@ fun BrowserApp(
             }
         }
 
+        // Tab switcher and the page behind it share ONE progress: 0 = page,
+        // 1 = carousel. Opening springs 0 -> 1, closing 1 -> 0 (interruptible);
+        // reduced motion snaps to the same targets.
+        var tabsVisible by remember { mutableStateOf(false) }
+        val tabsProgress = remember { Animatable(0f) }
+        LaunchedEffect(overlay) {
+            if (overlay == Overlay.Tabs) {
+                tabsVisible = true
+                tabsProgress.animateTo(1f, spatialSpring(reduceMotion))
+            } else if (tabsVisible) {
+                tabsProgress.animateTo(0f, spatialSpring(reduceMotion))
+                tabsVisible = false
+            }
+        }
+
         Box(
             Modifier
                 .fillMaxSize()
@@ -243,16 +258,6 @@ fun BrowserApp(
         ) {
             // FLIP-style transition: the page recedes into the carousel card and
             // grows back out of it when a tab is picked.
-            val flip by animateFloatAsState(
-                if (overlay == Overlay.Tabs) 0.9f else 1f,
-                spatialSpring(reduceMotion),
-                label = "flipScale",
-            )
-            val flipAlpha by animateFloatAsState(
-                if (overlay == Overlay.Tabs) 0.5f else 1f,
-                tween(240),
-                label = "flipAlpha",
-            )
             // Swiping the plus swaps tabs: the incoming page slides in from the
             // swiped direction and fades up, mirroring the mockup. The start
             // offset is baked into a keyed Animatable so the first frame of the
@@ -272,12 +277,14 @@ fun BrowserApp(
                 Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        scaleX = flip * pageScale.value
-                        scaleY = flip * pageScale.value
-                        alpha = flipAlpha * (1f - 0.9f * (abs(pageSlide.value) / slideDistance).coerceIn(0f, 1f))
+                        val behind = tabsProgress.value
+                        scaleX = pageBehindScale(behind) * pageScale.value
+                        scaleY = pageBehindScale(behind) * pageScale.value
+                        alpha = pageBehindAlpha(behind) *
+                            (1f - 0.9f * (abs(pageSlide.value) / slideDistance).coerceIn(0f, 1f))
                         translationX = pageSlide.value
                         transformOrigin = TransformOrigin(0.5f, 0.5f)
-                        clip = overlay == Overlay.Tabs
+                        clip = behind > 0.001f
                         shape = RoundedCornerShape(30.dp)
                     }
             ) {
@@ -319,35 +326,18 @@ fun BrowserApp(
             }
 
             // The carousel grows out of the page when opened and flies back into
-            // the pill's footprint on close. Reduced motion jumps to the end.
-            var tabsVisible by remember { mutableStateOf(false) }
-            val tabAnim = remember { Animatable(1f) }
-            LaunchedEffect(overlay) {
-                if (overlay == Overlay.Tabs) {
-                    tabAnim.snapTo(0.92f)
-                    tabsVisible = true
-                    tabAnim.animateTo(1f, spatialSpring(reduceMotion))
-                } else if (tabsVisible) {
-                    tabAnim.animateTo(0.14f, spatialSpring(reduceMotion))
-                    tabsVisible = false
-                    tabAnim.snapTo(1f)
-                }
-            }
-            val tabAlpha by animateFloatAsState(
-                if (overlay == Overlay.Tabs) 1f else 0f,
-                tween(if (reduceMotion) 0 else if (overlay == Overlay.Tabs) 220 else 320),
-                label = "tabsAlpha",
-            )
+            // the pill's footprint on close. Scale/translate/alpha all read the
+            // shared tabsProgress inside graphicsLayer (no per-frame recompose).
             if (tabsVisible) {
                 TabSwitcher(
                     vm = vm,
                     frost = pageFrost,
                     modifier = Modifier.graphicsLayer {
-                        val progress = ((tabAnim.value - 0.14f) / 0.86f).coerceIn(0f, 1f)
-                        scaleX = tabAnim.value
-                        scaleY = tabAnim.value
-                        alpha = tabAlpha
-                        translationY = (1f - progress) * 0.36f * size.height
+                        val p = tabsProgress.value
+                        scaleX = surfaceScale(p)
+                        scaleY = surfaceScale(p)
+                        alpha = surfaceAlpha(p)
+                        translationY = surfaceTranslationY(p, size.height)
                         transformOrigin = TransformOrigin(0.5f, 1f)
                     },
                 )
