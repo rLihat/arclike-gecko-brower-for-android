@@ -2888,10 +2888,12 @@ private fun BoxScope.NavPill(
     }
     val targetX = 0.dp
 
-    val w by animateDpAsState(targetW, tween(380, easing = morphEasing), label = "pillW")
-    val h by animateDpAsState(targetH, tween(380, easing = morphEasing), label = "pillH")
-    val bottom by animateDpAsState(targetBottom, tween(380, easing = morphEasing), label = "pillBottom")
-    val x by animateDpAsState(targetX, tween(380, easing = morphEasing), label = "pillX")
+    // Pill states: spring (not tween) for spatial; alpha fade for visibility.
+    // No layout/position/colour change; reduced-motion snap via tokens.
+    val w by animateDpAsState(targetW, spatialSpec(reduceMotion, spatialSpring()), label = "pillW")
+    val h by animateDpAsState(targetH, spatialSpec(reduceMotion, spatialSpring()), label = "pillH")
+    val bottom by animateDpAsState(targetBottom, spatialSpec(reduceMotion, spatialSpring()), label = "pillBottom")
+    val x by animateDpAsState(targetX, spatialSpec(reduceMotion, spatialSpring()), label = "pillX")
     val alpha by animateFloatAsState(
         if (vm.plusChooserOpen) 0f else (if (visible && !searchMode) 1f else 0f),
         tween(160),

@@ -8,6 +8,7 @@ import android.view.ViewConfiguration
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -18,6 +19,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+// Same package: Motion.kt helpers (spatialSpec, fadeSpec, spatialSpring, fastSpring).
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -104,13 +106,17 @@ import androidx.core.graphics.PathParser
 /** One easing curve for every open/close animation in the app. */
 internal val morphEasing = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)
 
-/** The one enter animation for every popup/banner/pill notification in the app. */
-internal fun popupEnter(reduceMotion: Boolean) = fadeIn(tween(if (reduceMotion) 0 else 160)) +
-    scaleIn(tween(if (reduceMotion) 0 else 260, easing = morphEasing), initialScale = 0.96f) +
-    slideInVertically(tween(if (reduceMotion) 0 else 260, easing = morphEasing)) { it / 6 }
+/** The one enter animation for every popup/banner/pill notification in the app.
+ *  Spatial scale/slide use springs; alpha uses a short fade; reduced-motion
+ *  snaps. No layout/position/colour change. */
+internal fun popupEnter(reduceMotion: Boolean) = fadeIn(fadeSpec(reduceMotion, 120)) +
+    scaleIn(spatialSpec(reduceMotion, spatialSpring()), initialScale = 0.96f) +
+    slideInVertically(spatialSpec(reduceMotion, spatialSpring())) { it / 6 }
 
-/** The one exit animation for every popup/banner/pill notification in the app. */
-internal fun popupExit(reduceMotion: Boolean) = fadeOut(tween(if (reduceMotion) 0 else 140))
+/** The one exit animation for every popup/banner/pill notification in the app.
+ *  Faster spring scale to 0.96 + fade; reduced-motion snaps. */
+internal fun popupExit(reduceMotion: Boolean) = fadeOut(fadeSpec(reduceMotion, 120)) +
+    scaleOut(fastSpring(reduceMotion), targetScale = 0.96f)
 
 /* ------------------------------------------------------------------ icons */
 
