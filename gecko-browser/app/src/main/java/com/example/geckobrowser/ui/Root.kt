@@ -2894,7 +2894,13 @@ private fun BoxScope.NavPill(
     if (glow != null) lastGlow = glow
     val glowAlpha by animateFloatAsState(if (glow != null) 1f else 0f, tween(240), label = "pillGlow")
 
-    val chevronRotation by animateFloatAsState(if (menuMode) 540f else 0f, tween(380), label = "chev")
+    // Menu-only chevron: spring (not tween); open 0->180, collapse 180->0
+    // back the way it came (reverse direction). No layout change.
+    val chevronRotation by animateFloatAsState(
+        if (menuMode) 180f else 0f,
+        fastSpring(reduceMotion),
+        label = "chev",
+    )
     // Private tabs use the ghost glyph; the old plus-to-X spin is gone.
 
     // In the menu the pill stays visible as a capsule in the sheet's base:
