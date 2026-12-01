@@ -4,7 +4,6 @@ import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
@@ -124,6 +123,7 @@ import com.example.geckobrowser.TabInfo
 import com.example.geckobrowser.downKindLabel
 import com.example.geckobrowser.formatBytes
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoView
 import kotlin.math.abs
@@ -717,6 +717,26 @@ private fun ChromeOverlay(
             activeSheet == Overlay.ReleaseNotes ||
             (activeSheet == Overlay.Search && vm.searchExpanded)
 
+        // End rect (the open sheet) height/top-radius change with their own
+        // springs, not with p: Menu -> Settings grows the sheet while p stays 1
+        // (A5) and predictive back shrinks it back the same way. Reduced motion
+        // snaps to the same targets.
+        val endHeight = remember {
+            Animatable(if (sheetFullHeight) screenH.value else screenH.value * 0.47f)
+        }
+        val endTopRadius = remember { Animatable(if (sheetFullHeight) 0f else 30f) }
+        LaunchedEffect(sheetFullHeight, screenH) {
+            val targetH = if (sheetFullHeight) screenH.value else screenH.value * 0.47f
+            val targetR = if (sheetFullHeight) 0f else 30f
+            if (reduceMotion) {
+                endHeight.snapTo(targetH)
+                endTopRadius.snapTo(targetR)
+            } else {
+                launch { endHeight.animateTo(targetH, spatialSpring()) }
+                launch { endTopRadius.animateTo(targetR, spatialSpring()) }
+            }
+        }
+
         var panelVisible by remember { mutableStateOf(false) }
         // ONE progress float per overlay morph: 0f = collapsed pill, 1f = open
         // sheet. Width/height/bottom/corner-radii/scrim/content-alpha/rise are
@@ -809,7 +829,6 @@ private fun ChromeOverlay(
         var cancelProgress by remember { mutableFloatStateOf(0f) }
         var cancelDone by remember { mutableStateOf(false) }
 
-        val closing = !open && panelVisible
         val content: @Composable () -> Unit = when (lastSheet) {
             Overlay.Search -> ({
                 SearchSheet(
@@ -882,9 +901,9 @@ private fun ChromeOverlay(
             val pillRadius = 29.dp
             // Sheet `to` rect; independent of `open` (progress drives morph).
             val sheetW = expandedW
-            val sheetH = if (sheetFullHeight) screenH else screenH * 0.47f
+            val sheetH = endHeight.value.dp
             val sheetBottom = sheetLift
-            val sheetTopRadius = if (sheetFullHeight) 0.dp else 30.dp
+            val sheetTopRadius = endTopRadius.value.dp
             val sheetBottomRadius = 0.dp
 
             val w = lerp(pillW.value, sheetW.value, progress).dp
@@ -908,13 +927,23 @@ private fun ChromeOverlay(
                     .height(h)
                     .offset(y = if (lastSheet in dragDismissSheets) dragOffsetY else 0.dp)
                     .clip(RoundedCornerShape(topR, topR, bottomR, bottomR))
+                    // Glass hands over to the pill over the last quarter of the
+                    // collapse, so closing never pops the sheet away. Only the
+                    // menu/search sheets do this; a live popup must not be
+                    // composited with alpha.
+                    .then(
+                        if (lastSheet == Overlay.Menu || lastSheet == Overlay.Search) {
+                            Modifier.graphicsLayer { alpha = sheetHandoverAlpha(sheetProgress.value) }
+                        } else {
+                            Modifier
+                        },
+                    )
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
                     ) { /* keep taps on the panel from dismissing it */ }
                     .background(
                         when {
-                            closing -> Color.Transparent
                             c.oled && !frostOn && !fullHeight -> Color.Black
                             lastSheet in frostedSheets && frostOn -> Color.Transparent
                             lastSheet in frostedSheets -> c.sheet
@@ -954,7 +983,7 @@ private fun ChromeOverlay(
                             },
                     )
                 }
-                if (!closing && frostOn && lastSheet in frostedSheets) {
+                if (frostOn && lastSheet in frostedSheets) {
                     val frozen = backdrop
                     if (frozen != null) {
                         Image(
@@ -1040,13 +1069,18 @@ private fun ChromeOverlay(
 
         if (pillVisible) {
             val searchMode = overlay == Overlay.Search
+            val progressNow = sheetProgress.value
+            // The morph surface keeps its name while it collapses, so the same
+            // p drives the close; once settled the pill is plain chrome again.
+            val menuMorph = lastSheet == Overlay.Menu && (open || progressNow > 0.001f)
+            val searchMorph = lastSheet == Overlay.Search && (open || progressNow > 0.001f)
             val sheetH = screenH * 0.47f
             // The X mirrors the engine badge: same 34dp box, on the placeholder's
             // line, pinned to the trailing edge. The sheet reports that box, so
             // the pill lands on the real layout; the arithmetic below only covers
             // the frame before the first measurement (16 + 17dp from the edge,
             // and the 18dp drag strip + 28dp half-row for the line).
-            val anchor = if (searchSettled) searchAnchor else null
+            val anchor = if (searchMorph) searchAnchor else null
             val searchBottom = if (anchor != null) {
                 with(density) { screenH - anchor.center.y.toDp() - 29.dp }
             } else {
@@ -1060,12 +1094,13 @@ private fun ChromeOverlay(
             NavPill(
                 vm = vm,
                 screenW = screenW,
-                menuMode = overlay == Overlay.Menu,
+                menuMorph = menuMorph,
                 searchMode = searchMode,
+                searchMorph = searchMorph,
                 searchBottom = searchBottom,
                 searchX = searchX,
-                // Once settled, the sheet draws the X itself in the field row
-                // and the pill gets out of the way.
+                // Once settled, the sheet draws the toggle itself in the field
+                // row and the pill gets out of the way.
                 visible = !(searchMode && searchSettled),
                 frost = if (overlay == Overlay.None || overlay == Overlay.Tabs) pillFrost else null,
                 glow = if (pageLive && (overlay == Overlay.None || overlay == Overlay.Tabs)) {
@@ -1074,6 +1109,7 @@ private fun ChromeOverlay(
                     null
                 },
                 onBounds = { pillRect = it },
+                progress = sheetProgress,
             )
         }
 
@@ -2822,8 +2858,6 @@ private fun lerpF(start: Float, end: Float, fraction: Float): Float =
 
 /* ------------------------------------------------------------- nav pill */
 
-private enum class PillMode { Normal, Menu, Compact, Search }
-
 /** Isolated leaf so 30fps frost updates do not recompose the whole pill. */
 @Composable
 private fun PillFrostImage(frost: State<ImageBitmap?>, tint: Color) {
@@ -2843,8 +2877,11 @@ private fun PillFrostImage(frost: State<ImageBitmap?>, tint: Color) {
 private fun BoxScope.NavPill(
     vm: BrowserViewModel,
     screenW: Dp,
-    menuMode: Boolean,
+    /** Menu is the morphing surface (stays true while it collapses). */
+    menuMorph: Boolean,
     searchMode: Boolean,
+    /** Search is the morphing surface (stays true while it collapses). */
+    searchMorph: Boolean,
     searchBottom: Dp,
     searchX: Dp,
     visible: Boolean,
@@ -2854,6 +2891,8 @@ private fun BoxScope.NavPill(
     glow: Color?,
     /** Reports the capsule's place in the window so it can be read back. */
     onBounds: (Rect) -> Unit,
+    /** The single hoisted morph progress shared with the sheet. */
+    progress: Animatable<Float, AnimationVector1D>,
 ) {
     val c = LocalArc.current
     val density = LocalDensity.current
@@ -2861,15 +2900,13 @@ private fun BoxScope.NavPill(
     val reduceMotion = rememberReduceMotion()
     val haptics = LocalHapticFeedback.current
     val tab = vm.activeTab
-    val compact = vm.compactPill && !menuMode && !searchMode
+    val compact = vm.compactPill && !menuMorph && !searchMorph
     val privatePurple = Color(0xFF9059FF)
 
-    val mode = when {
-        searchMode -> PillMode.Search
-        compact -> PillMode.Compact
-        menuMode -> PillMode.Menu
-        else -> PillMode.Normal
-    }
+    // The one hoisted progress: taps, drags and back all write it. menuMorph /
+    // searchMorph stay true while the sheet collapses, so the same p plays the
+    // close as well as the open.
+    val p = progress.value
 
     val style = TextStyle(fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
     val measured = remember(vm.domain, style) {
@@ -2879,81 +2916,81 @@ private fun BoxScope.NavPill(
     val maxChip = screenW * 0.58f
     val minChip = 84.dp.coerceAtMost(maxChip)
 
-    val targetW = when (mode) {
-        PillMode.Compact -> chipWidth.coerceIn(minChip, maxChip)
-        PillMode.Search -> screenW * 0.7f
-        else -> screenW * 0.7f
-    }
-    val targetH = if (mode == PillMode.Compact) 34.dp else 58.dp
-    val targetBottom = when (mode) {
-        PillMode.Compact -> 9.dp
-        PillMode.Search -> 18.dp
-        else -> 18.dp
-    }
-    val targetX = 0.dp
-
-    // Pill states: spring (not tween) for spatial; alpha fade for visibility.
-    // No layout/position/colour change; reduced-motion snap via snap<Dp>.
-    // animateDpAsState needs FiniteAnimationSpec<Dp>; spring<Dp> reuses Motion
-    // tokens. No new Motion.kt helper.
+    // The compact <-> full resize is not an overlay morph, so it keeps its own
+    // spring. The menu/search morph never uses animateDpAsState: its rect is the
+    // pill's home rect and the sheet is driven by the shared p.
     val pillSpring: androidx.compose.animation.core.FiniteAnimationSpec<androidx.compose.ui.unit.Dp> =
         if (reduceMotion) androidx.compose.animation.core.snap<androidx.compose.ui.unit.Dp>()
         else androidx.compose.animation.core.spring(
             dampingRatio = Motion.SPATIAL_DAMPING,
             stiffness = Motion.SPATIAL_STIFFNESS,
         )
-    val w by animateDpAsState(targetW, pillSpring, label = "pillW")
-    val h by animateDpAsState(targetH, pillSpring, label = "pillH")
-    val bottom by animateDpAsState(targetBottom, pillSpring, label = "pillBottom")
-    val x by animateDpAsState(targetX, pillSpring, label = "pillX")
-    val alpha by animateFloatAsState(
-        if (vm.plusChooserOpen) 0f else (if (visible && !searchMode) 1f else 0f),
+    val restW by animateDpAsState(
+        if (compact) chipWidth.coerceIn(minChip, maxChip) else screenW * 0.7f,
+        pillSpring,
+        label = "pillW",
+    )
+    val restH by animateDpAsState(if (compact) 34.dp else 58.dp, pillSpring, label = "pillH")
+    val restBottom by animateDpAsState(if (compact) 9.dp else 18.dp, pillSpring, label = "pillBottom")
+
+    val w = if (menuMorph || searchMorph) screenW * 0.7f else restW
+    val h = if (menuMorph || searchMorph) 58.dp else restH
+    val bottom = if (menuMorph || searchMorph) 18.dp else restBottom
+
+    val pillAlpha by animateFloatAsState(
+        if (vm.plusChooserOpen) 0f else (if (visible) 1f else 0f),
         tween(160),
         label = "pillAlpha",
     )
+    // Search hands the full pill over to a 58dp glyph circle pinned to the
+    // sheet's top-right: full pill for p<0.5, circle for p>=0.5. On close the
+    // pill only comes back as the sheet is almost gone, so no glyph flies.
+    val homeAlpha = pillAlpha * if (searchMorph) searchPillAlpha(p) else 1f
+    val circleAlpha = if (searchMode) {
+        // Hand the glyph back to the sheet's own badge over the last 15% so the
+        // settled sheet is the only thing drawing the toggle.
+        pillAlpha * searchCircleAlpha(p) * (1f - crossfadeIn(p, 0.85f, 1f))
+    } else {
+        0f
+    }
+    // Menu icons crossfade on the same p; the chevron follows it too.
+    val mainAlpha = if (menuMorph) mainIconAlpha(p) else 1f
+    val menuAlpha = if (menuMorph) menuIconAlpha(p) else 0f
+
     // Keep the last accent so the underglow fades out on an empty tab instead
     // of snapping off.
     var lastGlow by remember { mutableStateOf<Color?>(null) }
     if (glow != null) lastGlow = glow
     val glowAlpha by animateFloatAsState(if (glow != null) 1f else 0f, tween(240), label = "pillGlow")
 
-    // Menu-only chevron: spring (not tween); open 0->180, collapse 180->0
-    // back the way it came (reverse direction). No layout change.
-    val chevronRotation by animateFloatAsState(
-        if (menuMode) 180f else 0f,
-        fastSpring(reduceMotion),
-        label = "chev",
-    )
-    // Private tabs use the ghost glyph; the old plus-to-X spin is gone.
-
     // In the menu the pill stays visible as a capsule in the sheet's base:
-    // chip fill and a hairline stroke, handed over slowly.
+    // chip fill and a hairline stroke, handed over slowly. The search pill
+    // keeps its glass until it fades, so no glyph is ever drawn on bare page.
     val capsuleBg by animateColorAsState(
         when {
-            searchMode -> Color.Transparent
-            menuMode -> Color.Transparent
-            vm.tabs.isEmpty() -> Color.Transparent
+            menuMorph -> Color.Transparent
+            vm.tabs.isEmpty() && !searchMorph -> Color.Transparent
             else -> c.navSoft
         },
         tween(if (reduceMotion) 0 else 420, easing = morphEasing),
         label = "pillBg",
     )
     val capsuleStroke by animateColorAsState(
-        if (searchMode || menuMode) Color.Transparent else c.stroke,
+        if (menuMorph || (searchMorph && p >= 0.5f)) Color.Transparent else c.stroke,
         tween(if (reduceMotion) 0 else 420, easing = morphEasing),
         label = "pillStroke",
     )
 
-    Box(
-        Modifier
-            .align(Alignment.BottomCenter)
-            .offset(x = x)
-            .padding(bottom = bottom)
-            .width(w)
-            .height(h)
-            .alpha(alpha)
-            .onGloballyPositioned { onBounds(it.boundsInWindow()) },
-    ) {
+    if (homeAlpha > 0.001f) {
+        Box(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = bottom)
+                .width(w)
+                .height(h)
+                .alpha(homeAlpha)
+                .onGloballyPositioned { onBounds(it.boundsInWindow()) },
+        ) {
         LoadingGlow(vm.pipLoading, radius = h / 2, modifier = Modifier.fillMaxSize())
         Box(
             Modifier
@@ -2961,7 +2998,7 @@ private fun BoxScope.NavPill(
                 .clip(RoundedCornerShape(h / 2))
                 .background(capsuleBg)
                 .border(1.dp, capsuleStroke, RoundedCornerShape(h / 2))
-                .then(if (mode == PillMode.Compact) Modifier.clickable { vm.expandPill() } else Modifier),
+                .then(if (compact) Modifier.clickable { vm.expandPill() } else Modifier),
         ) {
             // Frosted glass: the page snapshot is the capsule's fill, with a
             // tint on top so the glyphs stay legible.
@@ -2970,7 +3007,7 @@ private fun BoxScope.NavPill(
             // rather than blooming around the whole capsule.
             val accentGlow = lastGlow
             if (accentGlow != null && glowAlpha > 0.01f &&
-                mode != PillMode.Search && mode != PillMode.Menu
+                !searchMorph && !menuMorph
             ) {
                 Box(
                     Modifier
@@ -2991,86 +3028,25 @@ private fun BoxScope.NavPill(
                         },
                 )
             }
-            // No tween: spring-driven swap. No layout/position change; pill icon
-            // set handoff uses the same spring token as other motion. Crossfade
-            // needs a FiniteAnimationSpec; reduced motion -> snap.
-            Crossfade(
-                targetState = mode,
-                animationSpec = if (reduceMotion) androidx.compose.animation.core.snap<Float>() else fastSpring(),
-                label = "pillSet",
-            ) { m ->
-                when (m) {
-                    PillMode.Search -> Box(
+            // The icon sets crossfade on the same p; the chevron follows it.
+            // Both read p inside graphicsLayer, so the hand-off costs a draw.
+            if (compact) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(
+                        vm.domain,
+                        color = c.text,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                    )
+                }
+            } else {
+                if (mainAlpha > 0.001f) {
+                    Row(
                         Modifier
                             .fillMaxSize()
-                            .clip(CircleShape)
-                            // Once the sheet has settled this pill is invisible;
-                            // it must not swallow taps meant for the sheet's
-                            // private toggle underneath it.
-                            .then(
-                                if (visible) {
-                                    Modifier.swipeActions(onDown = { vm.closeOverlay() })
-                                } else {
-                                    Modifier
-                                },
-                            )
-                            .then(
-                                if (visible) {
-                                    Modifier.clickable(
-                                        interactionSource = remember { MutableInteractionSource() },
-                                        indication = null,
-                                    ) { vm.setActiveTabPrivate(!vm.activeTabIsPrivate) }
-                                } else {
-                                    Modifier
-                                },
-                            ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Glyph(
-                            Ico.mask,
-                            if (vm.pendingPrivateSearch) privatePurple else c.text,
-                            size = 24.dp,
-                            strokeWidth = 2.2f,
-                        )
-                    }
-
-                    PillMode.Compact -> Box(
-                        Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            vm.domain,
-                            color = c.text,
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                        )
-                    }
-
-                    PillMode.Menu -> Row(
-                        Modifier.fillMaxSize().padding(horizontal = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        PillButton(onClick = { vm.openExtensionMenu() }) { Glyph(Ico.puzzle, c.text, size = 24.dp, strokeWidth = 1.9f) }
-                        PillButton(onClick = { vm.openSettings() }) {
-                            Glyph(Ico.cog, c.text, size = 24.dp, strokeWidth = 1.9f)
-                        }
-                        PillButton(
-                            onClick = { vm.toggleMenu() },
-                            onSwipeUp = { vm.openMenu() },
-                            onSwipeDown = { vm.closeOverlay() },
-                            onSwipeLeft = { vm.navGesture(forward = false); if (vm.hapticFeedback) haptics.performHapticFeedback(HapticFeedbackType.LongPress) },
-                            onSwipeRight = { vm.navGesture(forward = true); if (vm.hapticFeedback) haptics.performHapticFeedback(HapticFeedbackType.LongPress) },
-                            strictHorizontal = true,
-                        ) {
-                            Glyph(Ico.chevronUp, c.text, size = 24.dp,
-                                strokeWidth = 2.2f, modifier = Modifier.rotate(chevronRotation))
-                        }
-                    }
-
-                    PillMode.Normal -> Row(
-                        Modifier.fillMaxSize().padding(horizontal = 8.dp),
+                            .graphicsLayer { alpha = if (menuMorph) mainIconAlpha(progress.value) else 1f }
+                            .padding(horizontal = 8.dp),
                         horizontalArrangement = Arrangement.SpaceEvenly,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -3136,7 +3112,67 @@ private fun BoxScope.NavPill(
                         }
                     }
                 }
+                if (menuAlpha > 0.001f) {
+                    Row(
+                        Modifier
+                            .fillMaxSize()
+                            .graphicsLayer { alpha = menuIconAlpha(progress.value) }
+                            .padding(horizontal = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        PillButton(onClick = { vm.openExtensionMenu() }) { Glyph(Ico.puzzle, c.text, size = 24.dp, strokeWidth = 1.9f) }
+                        PillButton(onClick = { vm.openSettings() }) {
+                            Glyph(Ico.cog, c.text, size = 24.dp, strokeWidth = 1.9f)
+                        }
+                        PillButton(
+                            onClick = { vm.toggleMenu() },
+                            onSwipeUp = { vm.openMenu() },
+                            onSwipeDown = { vm.closeOverlay() },
+                            onSwipeLeft = { vm.navGesture(forward = false); if (vm.hapticFeedback) haptics.performHapticFeedback(HapticFeedbackType.LongPress) },
+                            onSwipeRight = { vm.navGesture(forward = true); if (vm.hapticFeedback) haptics.performHapticFeedback(HapticFeedbackType.LongPress) },
+                            strictHorizontal = true,
+                        ) {
+                            Glyph(Ico.chevronUp, c.text, size = 24.dp, strokeWidth = 2.2f,
+                                modifier = Modifier.graphicsLayer { rotationZ = chevronAngle(progress.value) })
+                        }
+                    }
+                }
             }
+        }
+    }
+    }
+    // 58dp private-search glyph circle pinned to the sheet's top-right. It is
+    // the private toggle the sheet's own badge takes over once settled.
+    if (circleAlpha > 0.001f) {
+        Box(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .offset(x = searchX)
+                .padding(bottom = searchBottom)
+                .size(58.dp)
+                .alpha(circleAlpha)
+                .clip(CircleShape)
+                .background(c.navSoft)
+                .border(1.dp, c.stroke, CircleShape)
+                .then(Modifier.swipeActions(onDown = { vm.closeOverlay() }))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                ) {
+                    vm.updatePendingPrivateSearch(!vm.pendingPrivateSearch)
+                    if (vm.hapticFeedback) {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    }
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Glyph(
+                Ico.mask,
+                if (vm.pendingPrivateSearch) privatePurple else c.text,
+                size = 24.dp,
+                strokeWidth = 2.2f,
+            )
         }
     }
 }
