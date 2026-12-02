@@ -699,17 +699,14 @@ fun LoadingGlow(active: Boolean, radius: Dp, modifier: Modifier = Modifier) {
     )
 }
 
-/**
- * MorphWaveLoader: plus -> 3 dots -> wave (ported from wavebars-preview/morph-wave-loader.html).
+/** MorphWaveLoader: plus -> 3 dots -> wave (ported from wavebars-preview/morph-wave-loader.html).
  *  Plus morphs into three dots over MORPH_MS; dots then grow/shrink in a staggered wave.
- *  Colored white; reduced-motion snaps.
- */
+ *  Colored white; reduced-motion snaps. */
 @Composable
 fun MorphWaveLoader(
     active: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
-    val density = LocalDensity.current
     val reduceMotion = rememberReduceMotion()
     val color = Color.White
 
@@ -726,71 +723,71 @@ fun MorphWaveLoader(
     val wave = if (reduceMotion) 0f else rememberInfiniteTransition(label = "morphWaveWave").animateFloat(
         initialValue = 0f,
         targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animationSpec = tween(durationMillis = 1200, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
+        animationSpec = infiniteRepeatable(tween(1200, easing = FastOutSlowInEasing), RepeatMode.Restart),
         label = "morphWaveWave",
     )
 
-    val barDotPx = 5f
-    val barBigPx = 34f
-    val splitPx = 9f
-    val centerPx = 24f
+    val barDot = 5.dp
+    val barBig = 34.dp
+    val split = 9.dp
+    val center = 24.dp
     val delays = floatArrayOf(0f, 0.1f, 0.2f)
-    val positions = floatArrayOf(-splitPx, 0f, splitPx)
+    val positions = listOf(-split, 0.dp, split)
 
     Box(
         modifier = modifier.size(48.dp),
         contentAlignment = Alignment.Center,
     ) {
         // Plus horizontal line: shrinks out
-        val plusW = (22f * (1f - (morph.coerceIn(0f, 0.45f) / 0.45f).coerceIn(0f, 1f))).coerceAtLeast(0f)
+        val plusW = 22.dp * (1f - (morph.coerceIn(0f, 0.45f) / 0.45f).coerceIn(0f, 1f)).coerceAtLeast(0f)
         Box(
             Modifier
-                .size((plusW).dp, 3.5.dp)
+                .size(plusW, 3.5.dp)
                 .background(color)
                 .clip(CircleShape)
-                .offset(x = centerPx - plusW / 2f, y = -11f)
-                .alpha(if (morph < 0.6f) 1f else 0f),
+                .offset(center - plusW / 2f, (-11).dp)
+                .graphicsLayer { alpha = if (morph < 0.6f) 1f else 0f },
         )
         // Plus vertical line: shrinks into center dot
-        val plusH = (22f - 17f * (morph.coerceIn(0f, 0.7f) / 0.7f).coerceIn(0f, 1f)).coerceAtLeast(barDotPx)
+        val plusH = 22.dp - 17.dp * (morph.coerceIn(0f, 0.7f) / 0.7f).coerceIn(0f, 1f)
+        val plusHSafe = if (plusH.value < barDot.value) barDot else plusH
         Box(
             Modifier
-                .size(3.5.dp, plusH.dp)
+                .size(3.5.dp, plusHSafe)
                 .background(color)
                 .clip(CircleShape)
-                .offset(x = -1.75f, y = -plusH / 2f)
-                .alpha(if (morph < 1f) 1f else 0f),
+                .offset((-1.75).dp, -plusHSafe / 2f)
+                .graphicsLayer { alpha = if (morph < 1f) 1f else 0f },
         )
         repeat(3) { i ->
             val posX = positions[i]
             val delay = delays[i]
             val phase = ((wave - delay) % 1f + 1f) % 1f
-            val hPx = when {
-                phase <= 0.2f -> barDotPx + (barBigPx - barDotPx) * (phase / 0.2f)
-                phase <= 0.4f -> barBigPx - (barBigPx - barDotPx) * ((phase - 0.2f) / 0.2f)
-                else -> barDotPx
+            val h: Dp = when {
+                phase <= 0.2f -> barDot + (barBig - barDot) * (phase / 0.2f)
+                phase <= 0.4f -> barBig - (barBig - barDot) * ((phase - 0.2f) / 0.2f)
+                else -> barDot
             }
-            val rPx = when {
-                phase <= 0.2f -> 2.5f + (2f - 2.5f) * (phase / 0.2f)
-                phase <= 0.4f -> 2f - (2f - 2.5f) * ((phase - 0.2f) / 0.2f)
-                else -> 2.5f
+            val r: Dp = when {
+                phase <= 0.2f -> 2.5.dp + (2.dp - 2.5.dp) * (phase / 0.2f)
+                phase <= 0.4f -> 2.dp - (2.dp - 2.5.dp) * ((phase - 0.2f) / 0.2f)
+                else -> 2.5.dp
             }
             Box(
                 Modifier
-                    .size(barDotPx.dp, hPx.dp)
+                    .size(barDot, h)
                     .background(color)
-                    .clip(RoundedCornerShape((rPx / density.density).dp))
-                    .offset(x = centerPx + posX - barDotPx / 2f + easedMorph * posX, y = -hPx / 2f)
-                    .alpha(easedMorph)
-                    .scale(scale = easedMorph),
+                    .clip(RoundedCornerShape(r))
+                    .offset(center + posX - barDot / 2f + (posX * easedMorph), -h / 2f)
+                    .graphicsLayer {
+                        alpha = easedMorph
+                        scaleX = easedMorph
+                        scaleY = easedMorph
+                    },
             )
         }
     }
 }
-
 
 /** Small letter glyph used when a site has no favicon. No tile or background. */
 @Composable
@@ -1072,5 +1069,6 @@ fun AccountAvatar(url: String?, name: String?, size: Dp = 26.dp) {
         }
     }
 }
+
 
 
