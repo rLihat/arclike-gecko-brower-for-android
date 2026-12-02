@@ -3185,7 +3185,7 @@ private fun BoxScope.NavPill(
                 .alpha(homeAlpha)
                 .onGloballyPositioned { onBounds(it.boundsInWindow()) },
         ) {
-        LoadingGlow(vm.pipLoading, radius = h / 2, modifier = Modifier.fillMaxSize())
+        MorphWaveLoader(vm.pipLoading, modifier = Modifier.fillMaxSize())
         Box(
             Modifier
                 .fillMaxSize()
@@ -3456,6 +3456,7 @@ private fun hostLetter(tab: TabInfo): String {
     val host = BrowserViewModel.hostOf(tab.url)
     return host.firstOrNull { it.isLetterOrDigit() }?.toString() ?: "A"
 }
+
 
 
 
