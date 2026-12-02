@@ -1024,7 +1024,7 @@ private fun ChromeOverlay(
             // Staged crossfade: nothing squashes. Sheet content fades in over
             // ~0.5..0.9 (same `progress`); rise 26dp -> 0 over the same range.
             // (Pill content fades out over 0..0.35 via crossfadeOut on the pill.)
-            val contentStage = crossfadeIn(progress, start = 0.5f, end = 0.9f)
+            val contentStage = crossfadeIn(progress, start = 0.35f, end = 0.9f)
             val contentAlpha = contentStage
             val contentRise = 26.dp * (1f - contentStage)
 
