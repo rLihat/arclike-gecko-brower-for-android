@@ -3144,6 +3144,9 @@ private fun BoxScope.NavPill(
     // Menu icons crossfade on the same p; the chevron follows it too.
     val mainAlpha = if (menuMorph) mainIconAlpha(p) else 1f
     val menuAlpha = if (menuMorph) menuIconAlpha(p) else 0f
+    // Close: pill bg/frost restores EARLY before p=0 (not at the very end).
+    val menuOpen = vm.overlay == Overlay.Menu
+    val restorePillBgEarly = menuMorph && !menuOpen && p < 0.15f
 
     // Keep the last accent so the underglow fades out on an empty tab instead
     // of snapping off.
@@ -3156,16 +3159,18 @@ private fun BoxScope.NavPill(
     // keeps its glass until it fades, so no glyph is ever drawn on bare page.
     val capsuleBg by animateColorAsState(
         when {
-            menuMorph -> Color.Transparent
+            // Menu close: restore pill bg/frost a bit EARLY, before p=0 ends
+            // (no brief gap; `menuMorph` until p<0.001; no separate timer).
+            menuMorph && !restorePillBgEarly -> Color.Transparent
             vm.tabs.isEmpty() && !searchMorph -> Color.Transparent
             else -> c.navSoft
         },
-        // No separate color timer; bg present at p->0; horiZen pill unchanged.
+        // No separate color timer; horiZen pill unchanged.
         androidx.compose.animation.core.snap(),
         label = "pillBg",
     )
     val capsuleStroke by animateColorAsState(
-        if (menuMorph || (searchMorph && p >= 0.5f)) Color.Transparent else c.stroke,
+        if ((menuMorph && !restorePillBgEarly) || (searchMorph && p >= 0.5f)) Color.Transparent else c.stroke,
         androidx.compose.animation.core.snap(),
         label = "pillStroke",
     )
