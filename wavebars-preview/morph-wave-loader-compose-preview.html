@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MorphWaveLoader Compose preview — editable</title>
+  <style>
+    :root { color-scheme: dark; --mwl: #fff; --bg: #17171d; --pill: #242532; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; background: var(--bg); color: #eee; font: 14px/1.45 system-ui, sans-serif; }
+    main { max-width: 980px; margin: 0 auto; padding: 24px; }
+    h1 { margin: 0 0 6px; font-size: 22px; }
+    .hint { margin: 0 0 18px; color: #a9a9b5; }
+    .layout { display: grid; grid-template-columns: minmax(280px, 1fr) minmax(300px, 440px); gap: 20px; align-items: start; }
+    .preview { min-height: 360px; padding: 28px; border: 1px solid #393949; border-radius: 18px; background: #101016; }
+    .pill-row { display: grid; place-items: center; min-height: 250px; }
+    .pill { position: relative; width: 260px; height: 58px; border-radius: 29px; background: var(--pill); border: 1px solid #464657; overflow: visible; }
+    .pill-text { position: absolute; inset: 0; display: grid; place-items: center; color: #8f90a0; font-size: 12px; }
+    canvas { position: absolute; left: 50%; top: 50%; z-index: 1; transform: translate(-50%, -50%); width: 48px; height: 48px; overflow: visible; }
+    .readout { margin-top: 18px; padding: 10px 12px; border-radius: 10px; background: #1c1c25; font: 12px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; white-space: pre; }
+    .controls { display: grid; gap: 10px; padding: 16px; border: 1px solid #393949; border-radius: 18px; background: #14141a; }
+    .controls h2 { margin: 4px 0 2px; font-size: 15px; }
+    .row { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; }
+    .row label { color: #c9c9d4; }
+    input[type="range"] { width: 180px; }
+    input[type="color"] { width: 42px; height: 28px; padding: 0; border: 0; background: transparent; }
+    input[type="checkbox"] { width: 16px; height: 16px; }
+    output { min-width: 58px; text-align: right; font-family: ui-monospace, monospace; color: #a9a9b5; }
+    .buttons { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 8px; }
+    button { padding: 8px 11px; border-radius: 10px; border: 1px solid #4a4a5c; background: #242432; color: #eee; cursor: pointer; }
+    button:hover { background: #303041; }
+    button.primary { background: #38405f; border-color: #59658d; }
+    .checks { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; }
+    .checks label { display: flex; gap: 7px; align-items: center; color: #c9c9d4; }
+    .section { margin-top: 8px; padding-top: 10px; border-top: 1px solid #30303c; }
+    .note { margin: 12px 0 0; color: #a9a9b5; font-size: 12px; }
+    @media (max-width: 780px) { .layout { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+<main>
+  <h1>MorphWaveLoader Compose preview</h1>
+  <p class="hint">Standalone editable match for <code>Components.kt</code>. 48dp stage, white <code>#fff</code>, <code>k=stageW/48</code>, outer layer + no pill clipping. Focus especially on <strong>active → returning to plus</strong>.</p>
+  <div class="layout">
+    <section class="preview" aria-label="Preview">
+      <div class="pill-row">
+        <div class="pill">
+          <div class="pill-text">nav pill / no clip</div>
+          <canvas id="mwl" width="48" height="48" role="status" aria-label="Loading"></canvas>
+        </div>
+      </div>
+      <div class="buttons">
+        <button class="primary" id="play">Active / playing</button>
+        <button id="returnPlus">Return to plus</button>
+        <button id="restart">Restart from plus</button>
+        <button id="reset">Reset controls</button>
+      </div>
+      <div class="readout" id="readout">morph=0.000 wave=0.000</div>
+      <p class="note">Source formulas below are intentionally plain JS so you can edit keyframes, easing, timing, sizing, and `mwl-wave` stagger. `manual` freezes `morph`/`wave` for frame-by-frame inspection.</p>
+    </section>
+
+    <section class="controls" aria-label="Controls">
+      <h2>MorphWaveLoader</h2>
+      <div class="checks">
+        <label><input type="checkbox" id="active" checked> active</label>
+        <label><input type="checkbox" id="waveEnabled" checked> mwl-wave</label>
+        <label><input type="checkbox" id="reduce"> reduced motion</label>
+        <label><input type="checkbox" id="manual"> manual frame</label>
+        <label><input type="checkbox" id="manualWave"> manual wave</label>
+      </div>
+
+      <div class="section">
+        <div class="row"><label for="morphMs">MORPH_MS return/show</label><output id="morphMsOut">1000</output></div>
+        <input id="morphMs" type="range" min="0" max="3000" step="10" value="1000">
+        <div class="row"><label for="waveMs">WAVE_MS</label><output id="waveMsOut">1200</output></div>
+        <input id="waveMs" type="range" min="100" max="3000" step="10" value="1200">
+        <div class="row"><label for="staggerMs">STAGGER_MS</label><output id="staggerMsOut">100</output></div>
+        <input id="staggerMs" type="range" min="0" max="500" step="5" value="100">
+        <div class="row"><label for="stage">stage dp/px</label><output id="stageOut">48</output></div>
+        <input id="stage" type="range" min="16" max="120" step="1" value="48">
+        <div class="row"><label for="color">color</label><input id="color" type="color" value="#ffffff"></div>
+      </div>
+
+      <div class="section">
+        <div class="row"><label for="morphManual">morph raw `t`</label><output id="morphManualOut">1.000</output></div>
+        <input id="morphManual" type="range" min="0" max="1" step="0.001" value="1">
+        <div class="row"><label for="waveManual">wave phase</label><output id="waveManualOut">0.000</output></div>
+        <input id="waveManual" type="range" min="0" max="1" step="0.001" value="0">
+      </div>
+    </section>
+  </div>
+</main>
+
+<script>
+/* ===================== editable MorphWaveLoader ===================== */
+const MWL_STAGE = 48;
+const MWL_MORPH_MS = 1000;          // reference MORPH_MS
+const MWL_WAVE_MS = 1200;           // reference WAVE_MS
+const MWL_STAGGER_MS = 100;         // reference STAGGER_MS
+const MWL_DOT = 5;
+const MWL_BIG = 34;
+const MWL_SPLIT = 9;
+const MWL_DOT_RADIUS = 2.5;
+const MWL_BAR_RADIUS = 2;
+const MWL_PLUS_SIZE = 22;
+const MWL_PLUS_THICK = 3.5;
+const MWL_PLUS_RADIUS = 1.5;
+const MWL_SPLIT_ORDER = [-1, 0, 1]; // left / center / right
+
+// Reference cubic-bezier(0.4,0,0.2,1), applied per keyframe segment.
+const mwlEase = cubicBezier(0.4, 0, 0.2, 1);
+// CSS ease-in-out for mwl-wave.
+const mwlWaveEase = cubicBezier(0.42, 0, 0.58, 1);
+
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const wrap01 = t => ((t % 1) + 1) % 1;
+
+function mwlWavePhaseShifts(staggerMs, waveMs) {
+  return [0, -staggerMs / waveMs, -2 * staggerMs / waveMs];
+}
+
+// mwl-wave: 0%,40%,100% h5/r50; 20% h34/r2; easing per segment.
+function mwlWaveHeight(phase, dot, big, ease) {
+  if (phase <= 0.2) return dot + (big - dot) * ease(clamp(phase / 0.2));
+  if (phase <= 0.4) return big - (big - dot) * ease(clamp((phase - 0.2) / 0.2));
+  return dot;
+}
+function mwlWaveRadius(phase, dotRadius, barRadius, ease) {
+  if (phase <= 0.2) return dotRadius + (barRadius - dotRadius) * ease(clamp(phase / 0.2));
+  if (phase <= 0.4) return barRadius - (barRadius - dotRadius) * ease(clamp((phase - 0.2) / 0.2));
+  return dotRadius;
+}
+
+function cubicBezier(x1, y1, x2, y2) {
+  const A = (a1, a2) => 1 - 3 * a2 + 3 * a1;
+  const B = (a1, a2) => 3 * a2 - 6 * a1;
+  const C = a1 => 3 * a1;
+  const sampleX = t => ((A(x1, x2) * t + B(x1, x2)) * t + C(x1)) * t;
+  const sampleY = t => ((A(y1, y2) * t + B(y1, y2)) * t + C(y1)) * t;
+  const sampleDX = t => (3 * A(x1, x2) * t + 2 * B(x1, x2)) * t + C(x1);
+  return x => {
+    if (x <= 0) return 0;
+    if (x >= 1) return 1;
+    let t = x;
+    for (let i = 0; i < 8; i++) {
+      const err = sampleX(t) - x;
+      if (Math.abs(err) < 1e-6) break;
+      const d = sampleDX(t);
+      if (Math.abs(d) < 1e-6) break;
+      t -= err / d;
+    }
+    let lo = 0, hi = 1;
+    for (let i = 0; i < 10; i++) {
+      const v = sampleX(t);
+      if (Math.abs(v - x) < 1e-6) break;
+      if (x > v) lo = t; else hi = t;
+      t = (lo + hi) / 2;
+    }
+    return sampleY(t);
+  };
+}
+
+const canvas = document.getElementById('mwl');
+const ctx = canvas.getContext('2d');
+const $ = id => document.getElementById(id);
+const num = id => parseFloat($(id).value);
+
+let active = true;
+let morph = 0;                 // raw linear `morphState`, 0..1
+let morphFrom = 0;
+let morphTarget = 1;
+let morphStart = 0;
+let waveStart = null;
+let lastWaveFactor = 0;
+
+function reducedMotion() {
+  return $('reduce').checked || matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+function setActive(value, now = performance.now()) {
+  active = value;
+  $('active').checked = value;
+  $('play').textContent = value ? 'Active / playing' : 'Inactive / returning to plus';
+  morphFrom = morph;
+  morphTarget = active ? 1 : 0;
+  morphStart = now;
+  if (reducedMotion()) { morph = morphTarget; morphStart = null; }
+}
+
+function roundRect(x, y, w, h, r, color, alpha = 1) {
+  if (!(w > 0) || !(h > 0) || !(alpha > 0)) return;
+  const radius = clamp(r, 0, Math.min(w / 2, h / 2));
+  ctx.save();
+  ctx.globalAlpha = clamp(alpha, 0, 1);
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(x, y, w, h, radius);
+  else ctx.rect(x, y, w, h);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawMorphWaveLoader(now) {
+  const stage = num('stage');
+  const color = $('color').value || '#ffffff';
+  const morphMs = num('morphMs');
+  const waveMs = num('waveMs');
+  const staggerMs = num('staggerMs');
+  const waveEnabled = $('waveEnabled').checked;
+  const reduce = reducedMotion();
+  const manual = $('manual').checked;
+  const manualWave = $('manualWave').checked;
+  const shifts = mwlWavePhaseShifts(staggerMs, waveMs);
+
+  canvas.width = stage;
+  canvas.height = stage;
+  canvas.style.width = stage + 'px';
+  canvas.style.height = stage + 'px';
+
+  // `animateFloatAsState(target=active?1:0, tween(MORPH_MS, LinearEasing))`;
+  // keyframes then apply `mwlEase` separately, exactly like Compose.
+  if (manual) {
+    morph = num('morphManual');
+    morphTarget = morph;
+    morphStart = null;
+  } else if (!morphStart) {
+    morph = morphTarget;
+  } else {
+    const d = morphMs <= 0 ? 1 : clamp((now - morphStart) / morphMs);
+    morph = morphFrom + (morphTarget - morphFrom) * d;
+    if (d >= 1) morphStart = null;
+  }
+  if (reduce) { morph = active ? 1 : 0; morphStart = null; }
+
+  // `showWave`; `rememberInfiniteTransition` is created only after MORPH_MS.
+  const showWave = active && waveEnabled && !reduce && morph >= 0.999 && !manualWave;
+  if (showWave && waveStart == null) waveStart = now;
+  if (!showWave && !manualWave) waveStart = null;
+  const rawWave = manualWave ? num('waveManual') : (waveStart == null ? 0 : wrap01((now - waveStart) / waveMs));
+  const waveFactor = (active && morph >= 0.999 && waveEnabled && !reduce && (showWave || manualWave)) ? 1 : 0;
+  lastWaveFactor = waveFactor;
+
+  ctx.clearRect(0, 0, stage, stage);
+  const k = stage / MWL_STAGE;   // stageW/48; here stageW == stage in px/dp
+  const cx = stage / 2, cy = stage / 2;
+  const t = clamp(morph);
+
+  // ---------- mwl-plus-horizontal ----------
+  const hProg = mwlEase(clamp(t / 0.45));
+  const hWidth = Math.max(0, MWL_PLUS_SIZE * k * (1 - hProg));
+  const hThick = MWL_PLUS_THICK * k;
+  const hRadius = MWL_PLUS_RADIUS * k;
+  const hOpacity = t < 0.6 ? 1 : (t < 1 ? 1 - mwlEase(clamp((t - 0.6) / 0.4)) : 0);
+  roundRect(cx - hWidth / 2, cy - hThick / 2, hWidth, hThick, hRadius, color, hOpacity);
+
+  // ---------- mwl-plus-vertical -> center dot ----------
+  const vProg = mwlEase(clamp(t / 0.7));
+  const vWidth = (MWL_PLUS_THICK + (MWL_DOT - MWL_PLUS_THICK) * vProg) * k;
+  const vHeight = (MWL_PLUS_SIZE + (MWL_DOT - MWL_PLUS_SIZE) * vProg) * k;
+  const vRadius = (MWL_PLUS_RADIUS + (MWL_DOT_RADIUS - MWL_PLUS_RADIUS) * vProg) * k;
+  const vOpacity = t < 0.7 ? 1 : 1 - mwlEase(clamp((t - 0.7) / 0.3));
+  roundRect(cx - vWidth / 2, cy - vHeight / 2, vWidth, vHeight, vRadius, color, vOpacity);
+
+  // ---------- three mwl-bar + independent mwl-wave ----------
+  const dot = MWL_DOT * k;
+  const big = MWL_BIG * k;
+  const split = MWL_SPLIT * k;
+  const dotRadius = MWL_DOT_RADIUS * k;
+  const barRadius = MWL_BAR_RADIUS * k;
+
+  for (let i = 0; i < 3; i++) {
+    const outer = i !== 1;
+    // mwl-in-center vs mwl-in-left/right; scale separate from height.
+    const barScale = outer
+      ? (t < 0.5 ? mwlEase(clamp(t / 0.5)) : 1)
+      : mwlEase(t);
+    const barAlpha = clamp(barScale);
+    const mwlSplit = outer && t >= 0.5 ? mwlEase(clamp((t - 0.5) / 0.5)) : 0;
+    const barCx = cx + MWL_SPLIT_ORDER[i] * split * mwlSplit;
+    const elementScale = Math.max(0, barScale);
+
+    const phase = wrap01(rawWave + shifts[i]);
+    const rawHeight = waveFactor ? mwlWaveHeight(phase, dot, big, mwlWaveEase) : dot;
+    const rawRadius = waveFactor ? mwlWaveRadius(phase, dotRadius, barRadius, mwlWaveEase) : dotRadius;
+    const h = Math.max(0, rawHeight);
+    const r = Math.max(0, rawRadius) * elementScale;
+    const effW = Math.max(0, dot * elementScale);
+    const effH = Math.max(0, h * elementScale);
+    const effR = Math.max(0, r);
+
+    // `translate:-50% -50%` + `scale`, separate from `height`.
+    roundRect(barCx - effW / 2, cy - effH / 2, effW, effH, effR, color, barAlpha);
+  }
+
+  $('readout').textContent =
+    `morph=${morph.toFixed(3)} target=${morphTarget} wave=${rawWave.toFixed(3)} waveFactor=${lastWaveFactor}\n` +
+    `t=${t.toFixed(3)} active=${active} reduced=${reduce} manual=${manual} stage=${stage} k=${k.toFixed(3)} color=${color}`;
+}
+
+function loop(now) { drawMorphWaveLoader(now); requestAnimationFrame(loop); }
+
+/* ---- controls ---- */
+function syncLabels() {
+  const pairs = [
+    ['morphMs','morphMsOut',0], ['waveMs','waveMsOut',0], ['staggerMs','staggerMsOut',0],
+    ['stage','stageOut',0], ['morphManual','morphManualOut',3], ['waveManual','waveManualOut',3]
+  ];
+  for (const [id,out,digits] of pairs) $(out).textContent = num(id).toFixed(digits);
+}
+['morphMs','waveMs','staggerMs','stage','morphManual','waveManual'].forEach(id => $(id).addEventListener('input', syncLabels));
+$('color').addEventListener('input', syncLabels);
+$('active').addEventListener('change', e => setActive(e.target.checked));
+$('play').addEventListener('click', () => setActive(!active));
+$('returnPlus').addEventListener('click', () => setActive(false));
+$('restart').addEventListener('click', () => { morph = 0; morphFrom = 0; waveStart = null; setActive(true); });
+$('reset').addEventListener('click', () => location.reload());
+syncLabels();
+setActive(true, performance.now());
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
