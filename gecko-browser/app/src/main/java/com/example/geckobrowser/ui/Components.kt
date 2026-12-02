@@ -725,7 +725,7 @@ fun MorphWaveLoader(
         targetValue = 1f,
         animationSpec = infiniteRepeatable(tween(1200, easing = FastOutSlowInEasing), RepeatMode.Restart),
         label = "morphWaveWave",
-    )
+    ).value
 
     val barDot = 5.dp
     val barBig = 34.dp
@@ -1069,6 +1069,7 @@ fun AccountAvatar(url: String?, name: String?, size: Dp = 26.dp) {
         }
     }
 }
+
 
 
 
