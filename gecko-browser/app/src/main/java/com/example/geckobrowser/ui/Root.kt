@@ -730,8 +730,13 @@ private fun ChromeOverlay(
         // snaps to the same targets.
         val endHeight = remember {
             Animatable(if (sheetFullHeight) screenH.value else screenH.value * 0.47f)
+                .apply { updateBounds(lowerBound = 0f) }
         }
-        val endTopRadius = remember { Animatable(if (sheetFullHeight) 0f else 30f) }
+        // Corner size can't be negative; damping <1 overshoots toward 0 on
+        // full-height pages, so bound it (and snap the end value) too.
+        val endTopRadius = remember {
+            Animatable(if (sheetFullHeight) 0f else 30f).apply { updateBounds(lowerBound = 0f) }
+        }
         LaunchedEffect(sheetFullHeight, screenH) {
             val targetH = if (sheetFullHeight) screenH.value else screenH.value * 0.47f
             val targetR = if (sheetFullHeight) 0f else 30f
@@ -983,14 +988,16 @@ private fun ChromeOverlay(
             val sheetW = expandedW
             val sheetH = endHeight.value.dp
             val sheetBottom = sheetLift
-            val sheetTopRadius = endTopRadius.value.dp
+            val sheetTopRadius = endTopRadius.value.dp.coerceAtLeast(0.dp)
             val sheetBottomRadius = 0.dp
 
-            val w = lerp(pillW.value, sheetW.value, progress).dp
-            val h = lerp(pillH.value, sheetH.value, progress).dp
+            // RoundedCornerShape requires non-negative corners; springs can
+            // overshoot, and p can reach 1.02/1.04 on scrubs.
+            val w = lerp(pillW.value, sheetW.value, progress).dp.coerceAtLeast(0.dp)
+            val h = lerp(pillH.value, sheetH.value, progress).dp.coerceAtLeast(0.dp)
             val bottom = lerp(pillBottom.value, sheetBottom.value, progress).dp
-            val topR = lerp(pillRadius.value, sheetTopRadius.value, progress).dp
-            val bottomR = lerp(pillRadius.value, sheetBottomRadius.value, progress).dp
+            val topR = lerp(pillRadius.value, sheetTopRadius.value, progress).dp.coerceAtLeast(0.dp)
+            val bottomR = lerp(pillRadius.value, sheetBottomRadius.value, progress).dp.coerceAtLeast(0.dp)
 
             // Staged crossfade: nothing squashes. Sheet content fades in over
             // ~0.5..0.9 (same `progress`); rise 26dp -> 0 over the same range.
