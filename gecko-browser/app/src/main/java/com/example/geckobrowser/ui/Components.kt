@@ -13,7 +13,6 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -699,117 +698,6 @@ fun LoadingGlow(active: Boolean, radius: Dp, modifier: Modifier = Modifier) {
     )
 }
 
-/** MorphWaveLoader: faithful Compose port of wavebars-preview/morph-wave-loader.html.
- *  plus -> 3 dots -> wave. stage 48dp; translate(-50%,-50%) + scale (separate);
- *  MORPH_MS=1000 ease(0.4,0,0.2,1); WAVE_MS=1200 ease-in-out; STAGGER=100;
- *  left 50%->calc(50% +/- 9px); mwl-wave 0/40/100->h5,r50, 20->h34,r2;
- *  wave-delay 1000/1100/1200; `active` gating; reduced-motion; `color` white. */
-@Composable
-fun MorphWaveLoader(
-    active: Boolean = true,
-    modifier: Modifier = Modifier,
-    color: Color = Color.White,
-) {
-    val reduceMotion = rememberReduceMotion()
-    val morphEasing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)
-
-    val morph = animateFloatAsState(
-        if (active) 1f else 0f,
-        if (reduceMotion) snap() else tween(1000, easing = morphEasing),
-        label = "mwlMorph",
-    ).value
-
-    val wave = if (reduceMotion) 0f else rememberInfiniteTransition(label = "mwlWave").animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(1200, easing = FastOutSlowInEasing), RepeatMode.Restart),
-        label = "mwlWave",
-    ).value
-
-    if (!active && morph <= 0.001f) return
-
-    androidx.compose.foundation.Canvas(modifier.size(48.dp).fillMaxSize()) {
-        val stageW = size.width
-        if (stageW <= 0f) return@Canvas
-        val k = stageW / 48f
-        val cx = size.width / 2f
-        val cy = size.height / 2f
-
-        fun waveH(phase: Float, dot: Float, big: Float): Float = when {
-            phase <= 0.2f -> dot + (big - dot) * (phase / 0.2f)
-            phase <= 0.4f -> big - (big - dot) * ((phase - 0.2f) / 0.2f)
-            else -> dot
-        }
-        fun waveR(phase: Float, dotR: Float, barR: Float): Float = when {
-            phase <= 0.2f -> dotR + (barR - dotR) * (phase / 0.2f)
-            phase <= 0.4f -> barR - (barR - dotR) * ((phase - 0.2f) / 0.2f)
-            else -> dotR
-        }
-        val phaseShifts = floatArrayOf(0f, 0.1f, 0.2f)
-        val splitOrder = floatArrayOf(-1f, 0f, 1f)
-
-        // plus horizontal (mwl-plus-h)
-        val hWidth = 22f * k * (1f - (morph.coerceIn(0f, 0.45f) / 0.45f).coerceIn(0f, 1f)).coerceAtLeast(0f)
-        val hOpacity = if (morph < 0.6f) 1f else 0f
-        if (hWidth > 0.001f && hOpacity > 0.001f) {
-            val hThick = 3.5f * k
-            drawRoundRect(
-                color = color.copy(alpha = hOpacity),
-                topLeft = androidx.compose.ui.geometry.Offset(cx - hWidth / 2f, cy - hThick / 2f),
-                size = androidx.compose.ui.geometry.Size(hWidth, hThick),
-                cornerRadius = androidx.compose.ui.geometry.CornerRadius(1.5f * k, 1.5f * k),
-            )
-        }
-
-        // plus vertical (mwl-plus-v) -> center dot
-        val vProg = (morph.coerceIn(0f, 0.7f) / 0.7f).coerceIn(0f, 1f)
-        val vWidth = (3.5f + (5f - 3.5f) * vProg) * k
-        val vHeight = (22f - 17f * vProg).coerceAtLeast(5f) * k
-        val vRadius = (1.5f + (2.5f - 1.5f) * vProg) * k
-        val vOpacity = if (morph < 1f) 1f else 0f
-        if (vHeight > 0.001f && vOpacity > 0.001f) {
-            drawRoundRect(
-                color = color.copy(alpha = vOpacity),
-                topLeft = androidx.compose.ui.geometry.Offset(cx - vWidth / 2f, cy - vHeight / 2f),
-                size = androidx.compose.ui.geometry.Size(vWidth, vHeight),
-                cornerRadius = androidx.compose.ui.geometry.CornerRadius(vRadius, vRadius),
-            )
-        }
-
-        // three bars (mwl-in-* then mwl-wave)
-        val dot = 5f * k
-        val big = 34f * k
-        val split = 9f * k
-        val dotR = 2.5f * k
-        val barR = 2f * k
-        val m = morphEasing.transform(morph)
-        val reveal = (m * 2f).coerceIn(0f, 1f)
-        val spread = ((m - 0.5f) / 0.5f).coerceIn(0f, 1f)
-
-        repeat(3) { i ->
-            val barScale = reveal
-            val barAlpha = reveal
-            val barCx = cx + splitOrder[i] * split * spread
-            val rawPhase = if (reduceMotion) 0f else wave + phaseShifts[i]
-            val phase = ((rawPhase % 1f) + 1f) % 1f
-            val waveFactor = if (morph >= 0.999f) 1f else 0f
-            val h = dot + (waveH(phase, dot, big) - dot) * waveFactor
-            val r = dotR + (waveR(phase, dotR, barR) - dotR) * waveFactor
-            if (barAlpha > 0.001f) {
-                val elemScale = if (morph >= 0.999f) 1f else barScale
-                val effW = dot * elemScale
-                val effH = h * elemScale
-                drawRoundRect(
-                    color = color.copy(alpha = color.alpha * barAlpha),
-                    topLeft = androidx.compose.ui.geometry.Offset(barCx - effW / 2f, cy - effH / 2f),
-                    size = androidx.compose.ui.geometry.Size(effW, effH),
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(r, r),
-                )
-            }
-        }
-    }
-}
-
 /** Small letter glyph used when a site has no favicon. No tile or background. */
 @Composable
 fun FaviconTile(letter: String, size: Dp = 22.dp) {
@@ -1090,7 +978,6 @@ fun AccountAvatar(url: String?, name: String?, size: Dp = 26.dp) {
         }
     }
 }
-
 
 
 
