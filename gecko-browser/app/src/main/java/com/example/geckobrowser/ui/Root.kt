@@ -1258,6 +1258,7 @@ private fun ChromeOverlay(
                 // Once settled, the sheet draws the toggle itself in the field
                 // row and the pill gets out of the way.
                 visible = !(searchMode && searchSettled),
+                immersive = immersive,
                 frost = if (overlay == Overlay.None || overlay == Overlay.Tabs) pillFrost else null,
                 glow = if (pageLive && (overlay == Overlay.None || overlay == Overlay.Tabs)) {
                     siteAccent
@@ -3067,6 +3068,8 @@ private fun BoxScope.NavPill(
     searchBottom: Dp,
     searchX: Dp,
     visible: Boolean,
+    /** Chrome hidden (immersive); gates MorphWaveLoader. */
+    immersive: Boolean,
     /** Pre-blurred page pixels under the capsule, drawn inside the glass. */
     frost: State<ImageBitmap?>?,
     /** Site accent used for the underglow bloom. */
@@ -3185,7 +3188,20 @@ private fun BoxScope.NavPill(
                 .alpha(homeAlpha)
                 .onGloballyPositioned { onBounds(it.boundsInWindow()) },
         ) {
-        LoadingGlow(vm.pipLoading, radius = h / 2, modifier = Modifier.fillMaxSize())
+        // MorphWaveLoader is 48dp, white, centered on the outer (unclipped) pill
+        // layer; it replaces LoadingGlow. `active` preserves pipLoading +
+        // overlay==None + !immersive + !fullscreen + visible + non-empty-tab.
+        MorphWaveLoader(
+            active = vm.pipLoading &&
+                vm.activeTab != null &&
+                vm.tabs.isNotEmpty() &&
+                vm.overlay == Overlay.None &&
+                !immersive &&
+                !vm.fullscreen &&
+                visible,
+            modifier = Modifier.align(Alignment.Center),
+            color = Color.White,
+        )
         Box(
             Modifier
                 .fillMaxSize()
