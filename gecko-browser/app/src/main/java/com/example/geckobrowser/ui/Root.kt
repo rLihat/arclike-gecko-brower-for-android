@@ -753,6 +753,28 @@ private fun ChromeOverlay(
         // The sheet is mounted while open, while it collapses, and while a pill
         // drag previews it (the finger owns p, so `open` is still false).
         val showPanel = open || panelVisible || scrubTarget != null
+
+        // Read-only crash snapshot for CrashLog; no mutation, no recomposition.
+        DisposableEffect(Unit) {
+            CrashLog.motionSnapshot = {
+                "overlay=" + vm.overlay +
+                    " searchExpanded=" + vm.searchExpanded +
+                    " sheetFullHeight=" + sheetFullHeight +
+                    " activeSheet=" + activeSheet +
+                    " lastSheet=" + lastSheet +
+                    " scrubTarget=" + scrubTarget +
+                    " panelVisible=" + panelVisible +
+                    " showPanel=" + showPanel +
+                    " reduceMotion=" + reduceMotion +
+                    " sheetProgress=" + sheetProgress.value +
+                    " sheetProgressFinite=" + sheetProgress.value.isFinite() +
+                    " endTopRadius=" + endTopRadius.value +
+                    " endTopRadiusFinite=" + endTopRadius.value.isFinite() +
+                    " endHeight=" + endHeight.value +
+                    " endHeightFinite=" + endHeight.value.isFinite()
+            }
+            onDispose { CrashLog.motionSnapshot = null }
+        }
         // ONE progress float per overlay morph: 0f = collapsed pill, 1f = open
         // sheet. Width/height/bottom/corner-radii/scrim/content-alpha/rise are
         // all lerp()'d from this single value; gestures read & write it. Springs

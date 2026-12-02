@@ -23,6 +23,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.example.geckobrowser.ui.BrowserRoot
+import com.example.geckobrowser.ui.CrashLog
 import com.example.geckobrowser.ui.GlassLayers
 import com.example.geckobrowser.ui.backProgress
 import com.example.geckobrowser.ui.rememberReduceMotion
@@ -43,6 +44,7 @@ class MainActivity : ComponentActivity() {
         val splash = installSplashScreen()
         val splashStartedAt = SystemClock.uptimeMillis()
         super.onCreate(savedInstanceState)
+        CrashLog.install(this)
         (application as ArcApplication).browserVm = vm
         // Layer status is logged once; nothing here claims device verification.
         GlassLayers.configure(
