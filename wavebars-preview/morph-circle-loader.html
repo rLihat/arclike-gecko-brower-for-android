@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>plus → 3 dots → circular spinner (play controls)</title>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script src="vendor/react.production.min.js"></script>
+  <script src="vendor/react-dom.production.min.js"></script>
+  <script src="vendor/babel.min.js"></script>
+  <script type="text/babel" data-presets="react,typescript">
+    /* ================= MorphCircleLoader =================
+       plus -> 3 dots (morph) -> 3 dots on a circle, spinning.
+       Separate from MorphWaveLoader; shares the morph idea, swaps wave for circular. */
+
+    const MORPH_MS = 1000;    // plus -> 3 dots
+    const CIRCLE_MS = 400;    // dots row -> triangle on circle
+    const SPIN_MS = 1100;     // spin period
+    const R = 12;             // circle radius (px); dot 5px, gap-ish
+    const COLOR = "#7c6fff";
+
+    // triangle on circle: nth1 -> top, nth2 -> bottom-right, nth3 -> bottom-left
+    const K = (R * 0.866).toFixed(2); // cos30 * R
+    const H = (R * 0.5).toFixed(2);   // sin30 * R
+
+    const CSS = `
+      .mcl-stage { position: relative; width: 48px; height: 48px; --c: ${COLOR}; }
+
+      /* ---------- plus ---------- */
+      .mcl-plus { position:absolute; left:50%; top:50%; width:22px; height:22px; transform:translate(-50%,-50%); }
+      .mcl-plus::before, .mcl-plus::after { content:""; position:absolute; left:50%; top:50%; background:var(--c);
+        transform:translate(-50%,-50%); transform-origin:center; }
+      .mcl-plus::before { width:22px; height:3.5px; border-radius:1.5px; animation:mcl-plus-h ${MORPH_MS}ms cubic-bezier(.4,0,.2,1) forwards; }
+      .mcl-plus::after  { width:3.5px; height:22px; border-radius:1.5px; animation:mcl-plus-v ${MORPH_MS}ms cubic-bezier(.4,0,.2,1) forwards; }
+
+      /* horizontal shrinks initially + fades as outer balls split */
+      @keyframes mcl-plus-h {
+        0%   { width:22px; height:3.5px; opacity:1; }
+        45%  { width:0px;  height:3.5px; opacity:1; }
+        60%  { width:0px;  height:3.5px; opacity:1; }
+        100% { width:0px;  height:3.5px; opacity:0; }
+      }
+      /* vertical shrinks to center dot, hands off */
+      @keyframes mcl-plus-v {
+        0%   { width:3.5px; height:22px; border-radius:1.5px; opacity:1; }
+        70%  { width:5px;  height:5px;  border-radius:50%;   opacity:1; }
+        100% { width:5px;  height:5px;  border-radius:50%;   opacity:0; }
+      }
+
+      /* ---------- three dots ---------- */
+      .mcl-dots {
+        position: absolute; inset: 0;
+        transform-origin: 50% 50%;
+        animation: mcl-spin ${SPIN_MS}ms linear ${MORPH_MS + CIRCLE_MS}ms infinite;
+      }
+      .mcl-bar {
+        position: absolute; left:50%; top:50%;
+        width:5px; height:5px; border-radius:50%; background:var(--c);
+        translate:-50% -50%; scale:1; opacity:0;
+      }
+
+      /* morph-in: appear from center, then split (ends = 3-dot row) */
+      @keyframes mcl-in-left {
+        0%   { opacity:0; scale:0; left:50%; }
+        50%  { opacity:1; scale:1; left:50%; }
+        100% { opacity:1; scale:1; left:calc(50% - 9px); }
+      }
+      @keyframes mcl-in-center { 0%{opacity:0;scale:0;left:50%} 100%{opacity:1;scale:1;left:50%} }
+      @keyframes mcl-in-right {
+        0%   { opacity:0; scale:0; left:50%; }
+        50%  { opacity:1; scale:1; left:50%; }
+        100% { opacity:1; scale:1; left:calc(50% + 9px); }
+      }
+
+      /* row -> triangle on circle, then container spins */
+      @keyframes mcl-c1 { from { left:calc(50% - 9px); top:50%; }            to { left:50%;           top:calc(50% - ${R}px); } }
+      @keyframes mcl-c2 { from { left:50%;             top:50%; }            to { left:calc(50% + ${K}px); top:calc(50% + ${H}px); } }
+      @keyframes mcl-c3 { from { left:calc(50% + 9px); top:50%; }            to { left:calc(50% - ${K}px); top:calc(50% + ${H}px); } }
+
+      .mcl-bar:nth-child(1) {
+        animation:
+          mcl-in-left   ${MORPH_MS}ms cubic-bezier(.4,0,.2,1) forwards,
+          mcl-c1        ${CIRCLE_MS}ms cubic-bezier(.4,0,.2,1) ${MORPH_MS}ms forwards,
+          mcl-pulse     ${SPIN_MS}ms linear ${MORPH_MS + CIRCLE_MS}ms infinite;
+      }
+      .mcl-bar:nth-child(2) {
+        animation:
+          mcl-in-center ${MORPH_MS}ms cubic-bezier(.4,0,.2,1) forwards,
+          mcl-c2        ${CIRCLE_MS}ms cubic-bezier(.4,0,.2,1) ${MORPH_MS}ms forwards,
+          mcl-pulse     ${SPIN_MS}ms linear ${MORPH_MS + CIRCLE_MS + Math.round(SPIN_MS / 3)}ms infinite;
+      }
+      .mcl-bar:nth-child(3) {
+        animation:
+          mcl-in-right  ${MORPH_MS}ms cubic-bezier(.4,0,.2,1) forwards,
+          mcl-c3        ${CIRCLE_MS}ms cubic-bezier(.4,0,.2,1) ${MORPH_MS}ms forwards,
+          mcl-pulse     ${SPIN_MS}ms linear ${MORPH_MS + CIRCLE_MS + Math.round(2 * SPIN_MS / 3)}ms infinite;
+      }
+
+      @keyframes mcl-spin { to { rotate: 360deg; } }
+
+      /* Windows-style brightness sweep: staggered opacity, fixed size, clockwise with spin */
+      @keyframes mcl-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.2; } }
+
+      /* ---------- playback control ---------- */
+      .mcl-stage.mcl-paused,
+      .mcl-stage.mcl-paused *,
+      .mcl-stage.mcl-paused *::before,
+      .mcl-stage.mcl-paused *::after { animation-play-state: paused !important; }
+    `;
+
+    function MorphCircleLoader({ label = "Loading" }: { label?: string }) {
+      const [playing, setPlaying] = React.useState(true);
+      const [runId, setRunId] = React.useState(0);
+      const restart = () => { setRunId(k => k + 1); setPlaying(true); };
+
+      return (
+        <div style={{ display:"inline-flex", flexDirection:"column", alignItems:"center", gap:12, fontFamily:"system-ui, sans-serif" }}>
+          <style>{CSS}</style>
+          <div key={runId} role="status" aria-label={label} className={"mcl-stage" + (playing ? "" : " mcl-paused")}>
+            <div className="mcl-plus" />
+            <div className="mcl-dots"><span className="mcl-bar" /><span className="mcl-bar" /><span className="mcl-bar" /></div>
+          </div>
+          <div style={{ display:"flex", gap:8 }}>
+            <button type="button" onClick={() => setPlaying(p => !p)} aria-pressed={!playing}>{playing ? "Pause" : "Play"}</button>
+            <button type="button" onClick={restart}>Restart</button>
+          </div>
+        </div>
+      );
+    }
+
+    ReactDOM.createRoot(document.getElementById("root")).render(<MorphCircleLoader />);
+  </script>
+</body>
+</html>

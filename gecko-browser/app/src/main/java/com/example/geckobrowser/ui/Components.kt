@@ -13,6 +13,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -698,6 +699,99 @@ fun LoadingGlow(active: Boolean, radius: Dp, modifier: Modifier = Modifier) {
     )
 }
 
+/**
+ * MorphWaveLoader: plus -> 3 dots -> wave (ported from wavebars-preview/morph-wave-loader.html).
+ *  Plus morphs into three dots over MORPH_MS; dots then grow/shrink in a staggered wave.
+ *  Colored white; reduced-motion snaps.
+ */
+@Composable
+fun MorphWaveLoader(
+    active: Boolean = true,
+    modifier: Modifier = Modifier,
+) {
+    val density = LocalDensity.current
+    val reduceMotion = rememberReduceMotion()
+    val color = Color.White
+
+    val morph by animateFloatAsState(
+        if (active) 1f else 0f,
+        if (reduceMotion) snap() else tween(
+            durationMillis = 1000,
+            easing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f),
+        ),
+        label = "morphWaveMorph",
+    )
+    val easedMorph = CubicBezierEasing(0.4f, 0f, 0.2f, 1f).transform(morph)
+
+    val wave = if (reduceMotion) 0f else rememberInfiniteTransition(label = "morphWaveWave").animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animationSpec = tween(durationMillis = 1200, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "morphWaveWave",
+    )
+
+    val barDotPx = 5f
+    val barBigPx = 34f
+    val splitPx = 9f
+    val centerPx = 24f
+    val delays = floatArrayOf(0f, 0.1f, 0.2f)
+    val positions = floatArrayOf(-splitPx, 0f, splitPx)
+
+    Box(
+        modifier = modifier.size(48.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        // Plus horizontal line: shrinks out
+        val plusW = (22f * (1f - (morph.coerceIn(0f, 0.45f) / 0.45f).coerceIn(0f, 1f))).coerceAtLeast(0f)
+        Box(
+            Modifier
+                .size((plusW).dp, 3.5.dp)
+                .background(color)
+                .clip(CircleShape)
+                .offset(x = centerPx - plusW / 2f, y = -11f)
+                .alpha(if (morph < 0.6f) 1f else 0f),
+        )
+        // Plus vertical line: shrinks into center dot
+        val plusH = (22f - 17f * (morph.coerceIn(0f, 0.7f) / 0.7f).coerceIn(0f, 1f)).coerceAtLeast(barDotPx)
+        Box(
+            Modifier
+                .size(3.5.dp, plusH.dp)
+                .background(color)
+                .clip(CircleShape)
+                .offset(x = -1.75f, y = -plusH / 2f)
+                .alpha(if (morph < 1f) 1f else 0f),
+        )
+        repeat(3) { i ->
+            val posX = positions[i]
+            val delay = delays[i]
+            val phase = ((wave - delay) % 1f + 1f) % 1f
+            val hPx = when {
+                phase <= 0.2f -> barDotPx + (barBigPx - barDotPx) * (phase / 0.2f)
+                phase <= 0.4f -> barBigPx - (barBigPx - barDotPx) * ((phase - 0.2f) / 0.2f)
+                else -> barDotPx
+            }
+            val rPx = when {
+                phase <= 0.2f -> 2.5f + (2f - 2.5f) * (phase / 0.2f)
+                phase <= 0.4f -> 2f - (2f - 2.5f) * ((phase - 0.2f) / 0.2f)
+                else -> 2.5f
+            }
+            Box(
+                Modifier
+                    .size(barDotPx.dp, hPx.dp)
+                    .background(color)
+                    .clip(RoundedCornerShape((rPx / density.density).dp))
+                    .offset(x = centerPx + posX - barDotPx / 2f + easedMorph * posX, y = -hPx / 2f)
+                    .alpha(easedMorph)
+                    .scale(scale = easedMorph),
+            )
+        }
+    }
+}
+
+
 /** Small letter glyph used when a site has no favicon. No tile or background. */
 @Composable
 fun FaviconTile(letter: String, size: Dp = 22.dp) {
@@ -978,3 +1072,5 @@ fun AccountAvatar(url: String?, name: String?, size: Dp = 26.dp) {
         }
     }
 }
+
+

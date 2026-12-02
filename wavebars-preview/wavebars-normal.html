@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WaveBars preview (reduced-motion block removed — test copy)</title>
+  <style>
+    body { margin: 0; font-family: system-ui, sans-serif; background: #fff; }
+    .panel { padding: 24px; border-radius: 12px; margin: 24px; }
+    .dark { background: #1a1a1a; }
+  </style>
+</head>
+<body>
+  <div class="panel dark" id="root"></div>
+
+  <script src="vendor/react.production.min.js"></script>
+  <script src="vendor/react-dom.production.min.js"></script>
+  <script src="vendor/babel.min.js"></script>
+  <script type="text/babel" data-presets="react,typescript">
+    /* ---- your snippet, verbatim ---- */
+
+    const BARS = [
+      { delay: '0ms' },
+      { delay: '120ms' },
+      { delay: '240ms' },
+    ];
+
+    function WaveBars({ label = "Loading" }: { label?: string }) {
+      return (
+        <>
+          <style>{`
+            @keyframes plus-to-dots {
+              0% {
+                transform: scale(1) rotate(0deg);
+                opacity: 1;
+              }
+              35% {
+                transform: scale(1.15) rotate(0deg);
+                opacity: 1;
+              }
+              55% {
+                transform: scale(0.4) rotate(45deg);
+                opacity: 0.85;
+              }
+              70% {
+                transform: scale(0.25) rotate(90deg);
+                opacity: 0;
+              }
+              100% {
+                transform: scale(0) rotate(90deg);
+                opacity: 0;
+              }
+            }
+
+            @keyframes dot-form {
+              0%, 45% {
+                transform: scale(0);
+                opacity: 0;
+              }
+              60% {
+                transform: scale(1.3);
+                opacity: 1;
+              }
+              75% {
+                transform: scale(1);
+                opacity: 1;
+              }
+              100% {
+                transform: scale(1);
+                opacity: 1;
+              }
+            }
+
+            @keyframes dots-to-bars {
+              0%, 70% {
+                width: 6px;
+                height: 6px;
+                border-radius: 50%;
+                transform: scaleY(1);
+              }
+              85% {
+                width: 5px;
+                height: 18px;
+                border-radius: 3px;
+                transform: scaleY(0.7);
+              }
+              100% {
+                width: 5px;
+                height: 28px;
+                border-radius: 3px;
+                transform: scaleY(0.35);
+              }
+            }
+
+            @keyframes wave-bar {
+              0%, 100% { transform: scaleY(0.35); }
+              50% { transform: scaleY(1); }
+            }
+
+            @keyframes contrail {
+              0% {
+                opacity: 0.7;
+                transform: scaleY(0.2) translateY(0);
+                filter: blur(0px);
+              }
+              40% {
+                opacity: 0.35;
+                transform: scaleY(0.9) translateY(-4px);
+                filter: blur(1.5px);
+              }
+              100% {
+                opacity: 0;
+                transform: scaleY(1.4) translateY(-12px);
+                filter: blur(3px);
+              }
+            }
+
+            .loader-stage {
+              position: relative;
+              width: 40px;
+              height: 40px;
+              display: flex;
+              align-items: center;
+              justify-content: center;
+            }
+
+            .plus {
+              position: absolute;
+              width: 22px;
+              height: 22px;
+              animation: plus-to-dots 1.6s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+            }
+            .plus::before,
+            .plus::after {
+              content: '';
+              position: absolute;
+              background: #ffffff;
+              border-radius: 1.5px;
+              top: 50%;
+              left: 50%;
+              transform: translate(-50%, -50%);
+            }
+            .plus::before {
+              width: 22px;
+              height: 3.5px;
+            }
+            .plus::after {
+              width: 3.5px;
+              height: 22px;
+            }
+
+            .dots-container {
+              position: absolute;
+              display: flex;
+              gap: 7px;
+              align-items: center;
+              justify-content: center;
+            }
+
+            .dot {
+              width: 6px;
+              height: 6px;
+              background: #ffffff;
+              border-radius: 50%;
+              animation:
+                dot-form 1.6s cubic-bezier(0.34, 1.56, 0.64, 1) forwards,
+                dots-to-bars 2.2s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+              position: relative;
+            }
+
+            .dot::after {
+              content: '';
+              position: absolute;
+              inset: 0;
+              background: #ffffff;
+              border-radius: inherit;
+              animation: contrail 0.7s ease-out 1.55s forwards;
+              pointer-events: none;
+              z-index: -1;
+            }
+
+            .wave-bar {
+              width: 5px;
+              height: 28px;
+              background: #ffffff;
+              border-radius: 3px;
+              transform-origin: center;
+              opacity: 0;
+              animation:
+                dots-to-bars 2.2s cubic-bezier(0.4, 0, 0.2, 1) forwards,
+                wave-bar 1s ease-in-out 2.1s infinite;
+            }
+
+            
+          `}</style>
+
+          <div role="status" aria-label={label} className="loader-stage">
+            <div className="plus" />
+            <div className="dots-container">
+              {BARS.map(({ delay }, i) => (
+                <span
+                  key={i}
+                  className="wave-bar"
+                  style={{ animationDelay: `${delay}, ${parseInt(delay) + 2100}ms` }}
+                />
+              ))}
+            </div>
+          </div>
+        </>
+      );
+    }
+
+    /* ---- end snippet; preview mount ---- */
+
+    ReactDOM.createRoot(document.getElementById("root")).render(<WaveBars />);
+  </script>
+</body>
+</html>
