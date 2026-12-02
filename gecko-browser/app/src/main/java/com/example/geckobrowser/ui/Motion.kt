@@ -15,8 +15,8 @@ import androidx.compose.animation.core.tween
  */
 object Motion {
     /** damping ~0.8, stiffness ~380 for spatial motion. */
-    const val SPATIAL_DAMPING: Float = 0.8f
-    const val SPATIAL_STIFFNESS: Float = 380f
+    const val SPATIAL_DAMPING: Float = 0.9f
+    const val SPATIAL_STIFFNESS: Float = 200f
 
     /** Press feedback uses a tighter spring. */
     const val FAST_DAMPING: Float = 0.9f

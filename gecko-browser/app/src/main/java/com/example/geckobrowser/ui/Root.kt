@@ -3160,12 +3160,13 @@ private fun BoxScope.NavPill(
             vm.tabs.isEmpty() && !searchMorph -> Color.Transparent
             else -> c.navSoft
         },
-        tween(if (reduceMotion) 0 else 420, easing = morphEasing),
+        // No separate color timer; bg present at p->0; horiZen pill unchanged.
+        androidx.compose.animation.core.snap(),
         label = "pillBg",
     )
     val capsuleStroke by animateColorAsState(
         if (menuMorph || (searchMorph && p >= 0.5f)) Color.Transparent else c.stroke,
-        tween(if (reduceMotion) 0 else 420, easing = morphEasing),
+        androidx.compose.animation.core.snap(),
         label = "pillStroke",
     )
 
