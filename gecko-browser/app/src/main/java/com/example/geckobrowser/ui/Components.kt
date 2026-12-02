@@ -682,9 +682,9 @@ private const val MWL_BIG: Float = 34f
 private const val MWL_SPLIT: Float = 9f
 private const val MWL_DOT_RADIUS: Float = 2.5f
 private const val MWL_BAR_RADIUS: Float = 2f
-private const val MWL_PLUS_SIZE: Float = 22f
-private const val MWL_PLUS_THICK: Float = 3.5f
-private const val MWL_PLUS_RADIUS: Float = 1.5f
+private const val MWL_PLUS_SIZE: Float = 14f
+private const val MWL_PLUS_THICK: Float = 2.2f
+private const val MWL_PLUS_RADIUS: Float = 1.1f
 
 /** Reference `cubic-bezier(0.4, 0, 0.2, 1)`, not the app surface `morphEasing`. */
 private val mwlMorphEasing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)
@@ -778,11 +778,13 @@ fun MorphWaveLoader(
             val cy = stageH / 2f
 
             // ---------- mwl-plus-horizontal (mwl-plus-h) ----------
-            val hProg = mwlEase.transform((morph / 0.45f).coerceIn(0f, 1f)).coerceIn(0f, 1f)
+            val hProg = if (!active && morph <= 0.25f) 0f else mwlEase.transform((morph / 0.45f).coerceIn(0f, 1f)).coerceIn(0f, 1f)
             val hWidth = (MWL_PLUS_SIZE * k * (1f - hProg)).coerceAtLeast(0f)
             val hThick = MWL_PLUS_THICK * k
             val hRadius = MWL_PLUS_RADIUS * k
             val hOpacity = when {
+                // Returning: don't expose plus-h until dots have collapsed and split back.
+                !active -> if (morph <= 0.25f) 1f else 0f
                 morph < 0.6f -> 1f
                 morph < 1f -> 1f - mwlEase.transform(((morph - 0.6f) / 0.4f).coerceIn(0f, 1f)).coerceIn(0f, 1f)
                 else -> 0f
@@ -797,11 +799,16 @@ fun MorphWaveLoader(
             }
 
             // ---------- mwl-plus-vertical (mwl-plus-v) -> center dot ----------
-            val vProg = mwlEase.transform((morph / 0.7f).coerceIn(0f, 1f)).coerceIn(0f, 1f)
+            val vProg = if (!active && morph <= 0.25f) 0f else mwlEase.transform((morph / 0.7f).coerceIn(0f, 1f)).coerceIn(0f, 1f)
             val vWidth = (MWL_PLUS_THICK + (MWL_DOT - MWL_PLUS_THICK) * vProg) * k
             val vHeight = (MWL_PLUS_SIZE + (MWL_DOT - MWL_PLUS_SIZE) * vProg) * k
             val vRadius = (MWL_PLUS_RADIUS + (MWL_DOT_RADIUS - MWL_PLUS_RADIUS) * vProg) * k
-            val vOpacity = if (morph < 0.7f) 1f else 1f - mwlEase.transform(((morph - 0.7f) / 0.3f).coerceIn(0f, 1f)).coerceIn(0f, 1f)
+            val vOpacity = when {
+                // Returning: hand off to actual plus only at the final base start.
+                !active -> if (morph <= 0.25f) 1f else 0f
+                morph < 0.7f -> 1f
+                else -> 1f - mwlEase.transform(((morph - 0.7f) / 0.3f).coerceIn(0f, 1f)).coerceIn(0f, 1f)
+            }
             if (vWidth > 0.001f && vHeight > 0.001f && vOpacity > 0.001f) {
                 drawRoundRect(
                     color = color.copy(alpha = color.alpha * vOpacity.coerceIn(0f, 1f)),

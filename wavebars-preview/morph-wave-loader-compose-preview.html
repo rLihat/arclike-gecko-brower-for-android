@@ -102,9 +102,9 @@ const MWL_BIG = 34;
 const MWL_SPLIT = 9;
 const MWL_DOT_RADIUS = 2.5;
 const MWL_BAR_RADIUS = 2;
-const MWL_PLUS_SIZE = 22;
-const MWL_PLUS_THICK = 3.5;
-const MWL_PLUS_RADIUS = 1.5;
+const MWL_PLUS_SIZE = 14;
+const MWL_PLUS_THICK = 2.2;
+const MWL_PLUS_RADIUS = 1.1;
 const MWL_SPLIT_ORDER = [-1, 0, 1]; // left / center / right
 
 // Reference cubic-bezier(0.4,0,0.2,1), applied per keyframe segment.
@@ -245,19 +245,19 @@ function drawMorphWaveLoader(now) {
   const t = clamp(morph);
 
   // ---------- mwl-plus-horizontal ----------
-  const hProg = mwlEase(clamp(t / 0.45));
+  const hProg = (!active && t <= 0.25) ? 0 : mwlEase(clamp(t / 0.45));
   const hWidth = Math.max(0, MWL_PLUS_SIZE * k * (1 - hProg));
   const hThick = MWL_PLUS_THICK * k;
   const hRadius = MWL_PLUS_RADIUS * k;
-  const hOpacity = t < 0.6 ? 1 : (t < 1 ? 1 - mwlEase(clamp((t - 0.6) / 0.4)) : 0);
+  const hOpacity = !active ? (t <= 0.25 ? 1 : 0) : (t < 0.6 ? 1 : (t < 1 ? 1 - mwlEase(clamp((t - 0.6) / 0.4)) : 0));
   roundRect(cx - hWidth / 2, cy - hThick / 2, hWidth, hThick, hRadius, color, hOpacity);
 
   // ---------- mwl-plus-vertical -> center dot ----------
-  const vProg = mwlEase(clamp(t / 0.7));
+  const vProg = (!active && t <= 0.25) ? 0 : mwlEase(clamp(t / 0.7));
   const vWidth = (MWL_PLUS_THICK + (MWL_DOT - MWL_PLUS_THICK) * vProg) * k;
   const vHeight = (MWL_PLUS_SIZE + (MWL_DOT - MWL_PLUS_SIZE) * vProg) * k;
   const vRadius = (MWL_PLUS_RADIUS + (MWL_DOT_RADIUS - MWL_PLUS_RADIUS) * vProg) * k;
-  const vOpacity = t < 0.7 ? 1 : 1 - mwlEase(clamp((t - 0.7) / 0.3));
+  const vOpacity = !active ? (t <= 0.25 ? 1 : 0) : (t < 0.7 ? 1 : 1 - mwlEase(clamp((t - 0.7) / 0.3)));
   roundRect(cx - vWidth / 2, cy - vHeight / 2, vWidth, vHeight, vRadius, color, vOpacity);
 
   // ---------- three mwl-bar + independent mwl-wave ----------
