@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<!--
+  horiZen — MOTION PLAN (not a look change).
+  Prototype/documentation for one hoisted progress `p` per surface + Android
+  predictive back. Does NOT alter colours, surfaces, shapes, icon style, the
+  nav pill, or any horiZen look; reuses the SAME CSS variables as index.html.
+  No Material 3 Expressive. Tap / drag / sheet-drag / pill-drag / predictive
+  back all write/read the SAME `p`. CSS can't spring natively; see "spring"
+  notes — the app uses springs; reduced-motion uses .001ms (same as index.html).
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>horiZen — motion plan</title>
+<style>
+  :root{
+    --bg1:#dfe7ea; --bg2:#cfd8d3; --page-top:#f4f7f6;
+    --text:#101314; --muted:rgba(16,19,20,.55);
+    --surface:#f4f4f2; --nav-soft:rgba(246,246,244,.55); --sheet-soft:rgba(249,249,247,.62);
+    --glass-blur:24px; --glass-border:rgba(255,255,255,.35);
+    --sheet-bg:#f3f3f1; --hairline:rgba(0,0,0,.06); --press:rgba(16,19,20,.06);
+    /* Motion tokens (app `Motion.kt`); spring ≈ cubic easing for the prototype. */
+    --ease-morph:cubic-bezier(.32,.72,0,1);        /* horiZen `morphEasing` == mockup */
+    --ease-decelerate:cubic-bezier(0,0,0,1);       /* Android STANDARD_DECELERATE / PathInterpolator(0,0,0,1) */
+    --ease-back-commit:cubic-bezier(.1,.1,0,1);    /* Android commit "screen quickly exits" */
+    /* "graceful" not "energetic": slower + less overshoot than 380/.8 */
+    --dur-open:420ms;   /* tap-open; was mockup .48s; app spring stiffness down + damping>=.9 */
+    --dur-close:320ms;
+    --dur-fade:140ms;   /* `Motion.FADE_MS` */
+    --dur-press:90ms;
+    --scale-pill-enter:.92;   /* popups C1-C9 */
+    --scale-back:.90;         /* Android predictive back (app currently p=1-.55b & 1-.06b; see note) */
+    --fade-through:.35;       /* Android fade-through threshold == commit 35% */
+  }
+  @media (prefers-reduced-motion: reduce){
+    *{animation-duration:.001ms !important; animation-iteration-count:1 !important; transition-duration:.001ms !important;}
+  }
+  body{margin:0;background:radial-gradient(120% 80% at 10% 0%,var(--page-top) 0%,var(--bg1) 40%,var(--bg2) 100%);
+       color:var(--text);font:14px/1.5 system-ui,sans-serif;padding:18px;}
+  h1{font-size:20px} h2{font-size:15px;margin:22px 0 6px} code{background:rgba(0,0,0,.06);padding:1px 5px;border-radius:6px}
+  .note{color:var(--muted);max-width:70ch}
+  .demo{position:relative;width:min(330px,90vw);height:430px;margin:14px 0;border-radius:18px;overflow:hidden;
+        background:var(--bg2);border:1px solid var(--hairline);}
+  .sheet{position:absolute;left:15%;width:70%;bottom:18px;height:58px;border-radius:29px;background:var(--nav-soft);
+        border:1px solid var(--glass-border);backdrop-filter:blur(var(--glass-blur)) saturate(1.25);
+        -webkit-backdrop-filter:blur(var(--glass-blur)) saturate(1.25);
+        /* single p drives EVERYTHING; no separate per-property timers */
+        transition:width var(--dur-open) var(--ease-morph),height var(--dur-open) var(--ease-morph),
+                   bottom var(--dur-open) var(--ease-morph),border-radius var(--dur-open) var(--ease-morph),
+                   transform var(--dur-open) var(--ease-decelerate);transform-origin:50% 100%;}
+  .sheet.open{left:0;width:100%;bottom:0;height:47%;border-radius:30px 30px 0 0;}
+  .scrim{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity var(--dur-fade) ease;}
+  .demo.open .scrim{opacity:.30;}
+  .pill{position:absolute;left:15%;width:70%;bottom:18px;height:58px;border-radius:29px;background:var(--nav-soft);
+        border:1px solid var(--glass-border);backdrop-filter:blur(var(--glass-blur)) saturate(1.25);
+        -webkit-backdrop-filter:blur(var(--glass-blur)) saturate(1.25);}
+  button{font:inherit;padding:8px 12px;border-radius:12px;border:1px solid var(--hairline);background:var(--surface);}
+  ul{max-width:78ch}
+  .grid{display:grid;grid-template-columns:1fr;gap:2px}
+  @media(min-width:720px){.grid{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<h1>horiZen — motion plan <small>(mockup; no look change)</small></h1>
+<p class="note">
+Read the Android guide
+<a href="https://developer.android.com/design/ui/mobile/guides/patterns/predictive-back">Predictive back</a>.
+<b>Unified <code>p</code> wins.</b> One hoisted float per surface; tap, drag, sheet drag-down, pill drag-up and
+predictive back all write/read the <i>same</i> <code>p</code>; derive everything with <code>lerp(p)</code>; no separate
+timers; read in render; no per-frame work; frost frozen during motion. horiZen tinted-glass + nav pill + 7 colours +
+icons unchanged; no M3 Expressive. Springs ~0.8→"graceful" (see conflicts).
+</p>
+
+<h2>Interactive prototype (same <code>p</code>; tap; respects reduced-motion)</h2>
+<div class="demo" id="demo">
+  <div class="scrim"></div>
+  <div class="sheet" id="sheet"></div>
+</div>
+<button id="t" type="button">toggle</button>
+<script>
+  const d=document.getElementById('demo'), s=document.getElementById('sheet'), t=document.getElementById('t');
+  // CSS prototype of the app model: tap/drag/back would all write ONE `p` (0..1) -> one render.
+  function set(p){ s.style.setProperty('--p',p); }
+  t.onclick=()=>{ d.classList.toggle('open'); s.classList.toggle('open'); };
+</script>
+
+<div class="grid">
+<h2>One progress <code>p</code> per surface</h2>
+<ul>
+  <li><code>0</code>=closed/pill/anchor, <code>1</code>=open; scrub allows <code>1.02</code> pill / <code>1.04</code> sheet / rubber-band.</li>
+  <li>Size/position/radius/scrim/alpha/glyph all <code>lerp(p)</code>; chevron <code>180*p</code>; no separate clocks.</li>
+  <li>Interruptible; spring continue from current value + velocity; release <code>initialVelocity</code>; always settle exactly 0/1.</li>
+  <li>Finger down snap; release settle. Pill drag-up 260dp, sheet drag-down 240dp.</li>
+</ul>
+
+<h2>Predictive back (Android)</h2>
+<ul>
+  <li>Pre-commit preview = scrub <code>p</code>; <b>commit == <code>PredictiveBackHandler</code> normal completion</b> (edge slide past system threshold, fling, OR plain back; plain emits no events); <b>cancel == <code>CancellationException</code></b>. System applies <b>35%</b> + fling; <i>don't re-gate <code>b&gt;0.35||vel&gt;900</code></i> (app original B3 vs Android — see conflicts). Cancel restores + rethrows; nothing runs.</li>
+  <li><b>Full-screen:</b> inner scales down; fade-through at <b>35%</b>; Exit 100→90%, Enter 110→100%; fades at 35%; interpolator <code>(.1,.1,0,1)</code>; <code>STANDARD_DECELERATE</code>/<code>PathInterpolator(0,0,0,1)</code>; <b>subtle overshoot</b>.</li>
+  <li><b>Shared element</b> (preferred over scaling whole screen <i>where not using unified p</i>; you chose unified <code>p</code>): surface fully detaches; no "dismiss toward swipe"; X-shift <code>((w/20)-8)dp</code>, Y-shift <code>((h/20)-8)dp</code>, <b>scale 90%</b>, <b>8dp margin</b>, 5%, ≤50% offscreen; works with <code>PredictiveBackHandler</code> on own back stack. Applied to menus, categories, space picker, engine/extension menus, <code>animateItem</code>, settings, toasts.</li>
+  <li>Edge-to-edge; no targets under gesture insets. TalkBack close actions kept. Page-history back unanimated; last-page → system back-to-home. Mirror <code>swipeEdge</code>.</li>
+</ul>
+
+<h2>"Graceful" not "energetic"</h2>
+<ul>
+  <li>Slower tap-open; <b>lower spring stiffness, <code>dampingRatio≥0.9–1</code> (no overshoot; protects corner-radius ≥0)</b>; keep press <code>fastSpring</code> + short fades; app currently <code>380/.8</code>, press <code>800/.9</code>, fade 140ms, <code>morphEasing(.32,.72,0,1)</code>. Pick target constants (conflicts).</li>
+</ul>
+
+<h2>Menu sheet fade + pill (quirks 3–4)</h2>
+<ul>
+  <li>Re-stage so sheet & pill aren't double-visible; <b>fade-through 35%</b>/shared element vs <code>crossfadeIn(.5,.9)</code> + <code>sheetHandoverAlpha</code> + pill fades.</li>
+  <li>Closing menu→pill already ~perfect; <b>fix pill bg briefly not visible</b>: <code>capsuleBg</code> <code>animateColorAsState(tween 420)</code> + <code>Transparent→nav-soft</code> at <code>p→0</code> + <code>PillFrostImage</code>/<code>pillFrost</code>. <b>Derive bg on <code>p</code>; no separate color timer; present at settled.</b></li>
+  <li>Frosted pill unchanged; no PixelCopy during motion; freeze + recapture once settled.</li>
+</ul>
+
+<h2>Other transitions in menus / categories</h2>
+<ul>
+  <li>Same family + back-preview + shared element; one <code>Animatable</code>/<code>p</code>; tap-outside/back/swipe share it; scrim; press 0.96; toasts/chips; <code>animateItem</code>; reduced-motion. (app issues <b>#44 C1–C9</b>, <b>#45</b>, <b>#46</b>, <b>#42</b>.)</li>
+</ul>
+
+<h2>reduced-motion</h2>
+<p class="note"><code>prefers-reduced-motion</code> + app <code>rememberReduceMotion()</code>: snap / ~100ms fade; <code>.001ms</code> here (same as index.html); no animation/blur per-frame work.</p>
+
+<h2>Conflicts (decide; task &gt; mockup &gt; AGENTS)</h2>
+<ul>
+  <li><b>Commit</b>: app original B3 <code>b&gt;0.35 || vel&gt;900</code> + <code>1-0.55b</code>/<code>1-0.06b</code>/<code>16dp</code>/<code>scrim</code> vs <b>Android</b> completion=commit + 35% + fling + <code>STANDARD_DECELERATE</code> + <code>scale90%</code> + <code>x-shift((w/20)-8)dp</code> + fade-through35%. Current app <code>3fec49e</code> = Android-only + keep <code>shouldCommitBack</code> unused. <i>Confirm or restore app-side re-gate.</i></li>
+  <li><b>Unified <code>p</code> vs Android "prefer shared element over scaling whole window"</b> → unified <code>p</code> (you chose).</li>
+  <li><b>Graceful constants</b>: exact <code>SPATIAL_STIFFNESS</code>/damping; mockup <code>.48s→</code>?</li>
+  <li><b>Fade staging</b>: 35% vs current <code>.5→.9/.85→1/.1→.45→.55→.9</code>.</li>
+  <li><b>horiZen must not change</b>; no new deps; CI-only; no local compile.</li>
+</ul>
+</body>
+</html>
