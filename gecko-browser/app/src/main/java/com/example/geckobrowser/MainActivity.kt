@@ -27,7 +27,6 @@ import com.example.geckobrowser.ui.CrashLog
 import com.example.geckobrowser.ui.GlassLayers
 import com.example.geckobrowser.ui.backProgress
 import com.example.geckobrowser.ui.rememberReduceMotion
-import com.example.geckobrowser.ui.shouldCommitBack
 import com.example.geckobrowser.ui.spatialSpring
 
 class MainActivity : ComponentActivity() {
@@ -149,52 +148,39 @@ class MainActivity : ComponentActivity() {
                 val sheetOpen = vm.overlay != Overlay.None && vm.overlay != Overlay.Tabs
                 try {
                     // Held progress `b`, sign-encoded swipe edge; scrub the SAME
-                    // p the sheet renders from. Velocity is estimated from the
-                    // progress rate (a full swipe is ~360dp) for the 900dp/s
-                    // commit check.
-                    var b = 0f
-                    var velocityDpPerSec = 0f
-                    var lastB = 0f
-                    var lastT = 0L
+                    // p the sheet renders from. `PredictiveBackHandler` owns
+                    // commit/cancel; no separate velocity re-gate needed.
                     progress.collect { event ->
-                        val now = SystemClock.uptimeMillis()
                         val nb = event.progress.coerceIn(0f, 1f)
                         // swipeEdge: 0 = left, 1 = right. Shift toward it.
                         val dir = if (event.swipeEdge == 0) -1f else 1f
-                        if (lastT != 0L) {
-                            val dt = (now - lastT).coerceAtLeast(1L)
-                            velocityDpPerSec = (nb - lastB) * 360f * 1000f / dt
-                        }
-                        lastB = nb
-                        lastT = now
-                        b = nb
                         if (sheetOpen) {
                             sheetProgress.snapTo(backProgress(nb))
                             backScrub.snapTo(nb * dir)
                         }
                     }
                     if (sheetOpen) {
-                        if (shouldCommitBack(b, velocityDpPerSec)) {
-                            // Commit: spring p to 0 (and b to 0) THEN run back.
-                            sheetProgress.animateTo(0f, spatialSpring(reduceMotion))
-                            backScrub.snapTo(0f)
-                            if (!vm.clearAllPrompt) {
-                                val consumed = vm.onBackPressed()
-                                if (!consumed) {
-                                    val tab = vm.activeTab
-                                    if (tab != null && tab.canGoBack) {
-                                        vm.goBack()
-                                    } else {
-                                        // Last page: hand to system back-to-home.
-                                        vm.requestExitWithPrivateTabs()
-                                        if (!vm.exitConfirm) finish()
-                                    }
+                        // `PredictiveBackHandler` completes `progress` NORMALLY
+                        // only when back is actually invoked (edge slide past
+                        // the system threshold, fling, OR plain back; a plain
+                        // invocation emits no events, b == 0). Cancellation
+                        // arrives as CancellationException -> the catch below.
+                        // Do NOT re-gate on shouldCommitBack; Android already
+                        // applies the 35% / fling rule. Commit, THEN run back.
+                        sheetProgress.animateTo(0f, spatialSpring(reduceMotion))
+                        backScrub.snapTo(0f)
+                        if (!vm.clearAllPrompt) {
+                            val consumed = vm.onBackPressed()
+                            if (!consumed) {
+                                val tab = vm.activeTab
+                                if (tab != null && tab.canGoBack) {
+                                    vm.goBack()
+                                } else {
+                                    // Last page: hand to system back-to-home.
+                                    vm.requestExitWithPrivateTabs()
+                                    if (!vm.exitConfirm) finish()
                                 }
                             }
-                        } else {
-                            // Not enough progress: cancel, run nothing.
-                            sheetProgress.animateTo(1f, spatialSpring(reduceMotion))
-                            backScrub.animateTo(0f, spatialSpring(reduceMotion))
                         }
                     }
                     // Page-history back (not consumed here): no animation, the
