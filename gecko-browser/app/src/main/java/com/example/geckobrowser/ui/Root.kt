@@ -3293,7 +3293,18 @@ private fun BoxScope.NavPill(
             }
             // The icon sets crossfade on the same p; the chevron follows it.
             // Both read p inside graphicsLayer, so the hand-off costs a draw.
-            if (compact) {
+            // Condense mode is no longer instant: p-driven content crossfade +
+            // spring; the `restW/H/Bottom` resize spring is kept (fine).
+            androidx.compose.animation.Crossfade(
+                targetState = compact,
+                animationSpec = if (reduceMotion) {
+                    androidx.compose.animation.core.snap()
+                } else {
+                    spatialSpring()
+                },
+                label = "condense",
+            ) { isCompact ->
+                if (isCompact) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(
                         vm.domain,
@@ -3402,6 +3413,7 @@ private fun BoxScope.NavPill(
                     }
                 }
             }
+                }
         }
     }
     }
