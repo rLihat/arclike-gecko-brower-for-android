@@ -1,4 +1,4 @@
-﻿package com.example.geckobrowser.ui
+package com.example.geckobrowser.ui
 
 import android.os.SystemClock
 import android.view.MotionEvent
@@ -1989,34 +1989,7 @@ private fun BoxScope.NavNoticeHost(vm: BrowserViewModel) {
 
 /* ------------------------------------------------------ prompts and loading */
 
-@Composable
-private fun BoxScope.LoadingDotsHost(vm: BrowserViewModel, immersive: Boolean) {
-    if (!vm.pipLoading || vm.overlay != Overlay.None || immersive || vm.fullscreen) return
-    val c = LocalArc.current
-    val t by rememberInfiniteTransition(label = "dots").animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(1000, easing = LinearEasing)),
-        label = "dotPhase",
-    )
-    Row(
-        Modifier
-            .align(Alignment.BottomCenter)
-            .padding(bottom = 86.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        repeat(3) { index ->
-            val phase = (t + index * 0.17f) % 1f
-            val bump = (1f - abs(phase - 0.5f) * 2f).coerceIn(0f, 1f)
-            Box(
-                Modifier
-                    .size(5.dp)
-                    .clip(CircleShape)
-                    .background(c.accent.copy(alpha = 0.22f + 0.68f * bump))
-            )
-        }
-    }
-}
+// Old ellipsis dots loader removed; MorphWaveLoader is the single loading indicator.
 
 @Composable
 private fun BoxScope.PermissionPromptHost(vm: BrowserViewModel) {

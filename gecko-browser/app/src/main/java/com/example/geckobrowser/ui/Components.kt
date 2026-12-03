@@ -1,4 +1,4 @@
-﻿package com.example.geckobrowser.ui
+package com.example.geckobrowser.ui
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -672,8 +672,7 @@ fun PillButton(
     ) { content() }
 }
 
-/** morph-wave-loader reference timings; loader-local `mwl` names keep it distinct. */
-private const val MWL_MORPH_MS: Int = 1000
+/** Wave-bar loader timings; loader-local `mwl` names keep it distinct. */
 private const val MWL_WAVE_MS: Int = 1200
 private const val MWL_STAGGER_MS: Int = 100
 private const val MWL_STAGE: Float = 48f
@@ -682,12 +681,6 @@ private const val MWL_BIG: Float = 34f
 private const val MWL_SPLIT: Float = 9f
 private const val MWL_DOT_RADIUS: Float = 2.5f
 private const val MWL_BAR_RADIUS: Float = 2f
-private const val MWL_PLUS_SIZE: Float = 14f
-private const val MWL_PLUS_THICK: Float = 2.2f
-private const val MWL_PLUS_RADIUS: Float = 1.1f
-
-/** Reference `cubic-bezier(0.4, 0, 0.2, 1)`, not the app surface `morphEasing`. */
-private val mwlMorphEasing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)
 
 /** CSS `ease-in-out` for `mwl-wave`, applied per keyframe segment. */
 private val mwlWaveEasing = CubicBezierEasing(0.42f, 0f, 0.58f, 1f)
@@ -695,7 +688,7 @@ private val mwlWaveEasing = CubicBezierEasing(0.42f, 0f, 0.58f, 1f)
 /** Order in `.mwl-dots`: left / center / right. */
 private val mwlWaveSplitOrder = floatArrayOf(-1f, 0f, 1f)
 
-/** CSS `wave-delay`: `MORPH_MS`, `+STAGGER`, `+2*STAGGER`; wave starts after morph. */
+/** CSS `wave-delay`: `+STAGGER`, `+2*STAGGER`. */
 private val mwlWavePhaseShifts = floatArrayOf(
     0f,
     -MWL_STAGGER_MS.toFloat() / MWL_WAVE_MS.toFloat(),
@@ -703,23 +696,14 @@ private val mwlWavePhaseShifts = floatArrayOf(
 )
 
 /**
- * Faithful Compose port of `wavebars-preview/morph-wave-loader.html`.
+ * Wave-bar loader: three bars, infinite wave, no plus/ellipsis morphing.
  *
- * `mwl-plus` -> three `mwl-bar` dots -> `mwl-wave`.
- * Canvas draws everything manually; no `Modifier.offset` + size conflict, no
- * `Modifier.alpha`/scale conflicts. `translate(-50%,-50%)` centering and element
- * `scale` are separate from `height`. The 48dp stage is scaled by `k=stageW/48`.
- * `mwl-in-*`: 1000ms `cubic-bezier(0.4,0,0.2,1)`, `scale` separate from `scale`
- * reveal; outer dots split at 50% -> `left calc(50% +/- 9px)`.
- * `mwl-plus-h`: 45% width0, 60% then fade 60->100; `mwl-plus-v`: 70% dot 5/r50,
- * then fade 70->100. `mwl-wave`: 1200ms ease-in-out after morph + 100/200 stagger,
- * `0,40,100 -> height5 radius50`, `20 -> height34 radius2`; `wave-delay`
- * 1000/1100/1200 reference values reduce to morph + 0/100/200 here.
- *
- * `active` gates all work; inactive + no residual morph renders nothing.
- * `color` defaults to `Color.White` (not `LocalArc.glow`). Reduced motion snaps
- * morph and disables infinite wave. No separate timer/p. `Canvas` reads `State`
- * inside draw; no `Modifier.offset`/size, no per-frame full-screen recomposition.
+ * `active=false` renders nothing immediately (no fade-out, no residual morph);
+ * this also hides the loader while the pill is condensed. The 48dp stage is
+ * scaled by `k = stageW/48`. Bar width is `MWL_DOT` (5dp), the prior bar size
+ * (not the plus stroke); height/radius still animate on `mwl-wave`. Canvas
+ * reads `State` inside draw; no per-frame recomposition. `color` defaults to
+ * `Color.White`. Reduced motion disables the infinite wave (static bars).
  */
 @Composable
 fun MorphWaveLoader(
@@ -728,22 +712,9 @@ fun MorphWaveLoader(
     color: Color = Color.White,
 ) {
     val reduceMotion = rememberReduceMotion()
+    if (!active) return
 
-    val morphState = animateFloatAsState(
-        targetValue = if (active) 1f else 0f,
-        animationSpec = if (reduceMotion) snap<Float>() else tween(
-            durationMillis = MWL_MORPH_MS,
-            easing = LinearEasing,
-        ),
-        label = "mwlMorph",
-    )
-
-    val morphNow = morphState.value.coerceIn(0f, 1f)
-    if (!active && morphNow <= 0.001f) return
-
-    // Created only after `MORPH_MS`; `mwl-wave` is independent of `mwl-in-*`.
-    val showWave = active && !reduceMotion && morphNow >= 0.999f
-    val waveState = if (showWave) {
+    val waveState = if (!reduceMotion) {
         rememberInfiniteTransition(label = "mwlWave").animateFloat(
             initialValue = 0f,
             targetValue = 1f,
@@ -765,115 +736,38 @@ fun MorphWaveLoader(
             .semantics { contentDescription = "Loading" },
     ) {
         Canvas(Modifier.fillMaxSize()) {
-            val morph = morphState.value.coerceIn(0f, 1f)
-            if (!active && morph <= 0.001f) return@Canvas
-
             val stageW = size.width
             val stageH = size.height
             if (stageW <= 0f || stageH <= 0f) return@Canvas
 
-            // Reference stage 48px/48dp; convert every px constant to dp by k.
             val k = stageW / MWL_STAGE
             val cx = stageW / 2f
             val cy = stageH / 2f
 
-            // ---------- mwl-plus-horizontal (mwl-plus-h) ----------
-            val hProg = if (!active && morph <= 0.25f) 0f else mwlEase.transform((morph / 0.45f).coerceIn(0f, 1f)).coerceIn(0f, 1f)
-            val hWidth = (MWL_PLUS_SIZE * k * (1f - hProg)).coerceAtLeast(0f)
-            val hThick = MWL_PLUS_THICK * k
-            val hRadius = MWL_PLUS_RADIUS * k
-            val hOpacity = when {
-                // Returning: don't expose plus-h until dots have collapsed and split back.
-                !active -> if (morph <= 0.25f) 1f else 0f
-                morph < 0.6f -> 1f
-                morph < 1f -> 1f - mwlEase.transform(((morph - 0.6f) / 0.4f).coerceIn(0f, 1f)).coerceIn(0f, 1f)
-                else -> 0f
-            }
-            if (hWidth > 0.001f && hOpacity > 0.001f) {
-                drawRoundRect(
-                    color = color.copy(alpha = color.alpha * hOpacity.coerceIn(0f, 1f)),
-                    topLeft = Offset(cx - hWidth / 2f, cy - hThick / 2f),
-                    size = androidx.compose.ui.geometry.Size(hWidth, hThick),
-                    cornerRadius = CornerRadius(hRadius.coerceAtLeast(0f), hRadius.coerceAtLeast(0f)),
-                )
-            }
-
-            // ---------- mwl-plus-vertical (mwl-plus-v) -> center dot ----------
-            val vProg = if (!active && morph <= 0.25f) 0f else mwlEase.transform((morph / 0.7f).coerceIn(0f, 1f)).coerceIn(0f, 1f)
-            val vWidth = MWL_PLUS_THICK * k
-            val vHeight = (MWL_PLUS_SIZE + (MWL_DOT - MWL_PLUS_SIZE) * vProg) * k
-            val vRadius = (MWL_PLUS_RADIUS + (MWL_DOT_RADIUS - MWL_PLUS_RADIUS) * vProg) * k
-            val vOpacity = when {
-                // Returning: hand off to actual plus only at the final base start.
-                !active -> if (morph <= 0.25f) 1f else 0f
-                morph < 0.7f -> 1f
-                else -> 1f - mwlEase.transform(((morph - 0.7f) / 0.3f).coerceIn(0f, 1f)).coerceIn(0f, 1f)
-            }
-            if (vWidth > 0.001f && vHeight > 0.001f && vOpacity > 0.001f) {
-                drawRoundRect(
-                    color = color.copy(alpha = color.alpha * vOpacity.coerceIn(0f, 1f)),
-                    topLeft = Offset(cx - vWidth / 2f, cy - vHeight / 2f),
-                    size = androidx.compose.ui.geometry.Size(vWidth, vHeight),
-                    cornerRadius = CornerRadius(vRadius.coerceAtLeast(0f), vRadius.coerceAtLeast(0f)),
-                )
-            }
-
-            // ---------- mwl-bar x3: mwl-in-left/center/right + independent mwl-wave ----------
             val dot = MWL_DOT * k
             val big = MWL_BIG * k
             val split = MWL_SPLIT * k
             val dotRadius = MWL_DOT_RADIUS * k
             val barRadius = MWL_BAR_RADIUS * k
 
-            // `mwl-wave` starts after `morph`, with staggered phase. Reference
-            // `wave-delay`: left=MORPH_MS, center=+100, right=+200; `mwl-wave`
-            // does not animate `scale`, `translate`, `width`, `left`, or opacity.
-            val waveFactor = if (active && morph >= 0.999f && waveState != null) 1f else 0f
             val rawWave = waveState?.value ?: 0f
+            val waving = waveState != null
 
             repeat(3) { i ->
-                val t = morph
-                val outer = i != 1
-
-                // mwl-in-center: 0->1; outer mwl-in-left/right: 0->1 at 50%, then 1.
-                val barScale = (
-                    if (outer) {
-                        if (t < 0.5f) mwlEase.transform((t / 0.5f).coerceIn(0f, 1f)).coerceIn(0f, 1f) else 1f
-                    } else {
-                        mwlEase.transform(t).coerceIn(0f, 1f)
-                    }
-                    ).coerceIn(0f, 1f)
-                val barAlpha = barScale.coerceIn(0f, 1f)
-
-                // `left` animates independently; `translate:-50% -50%` + `scale` center it.
-                val mwlSplit = if (outer && t >= 0.5f) mwlEase.transform(((t - 0.5f) / 0.5f).coerceIn(0f, 1f)).coerceIn(0f, 1f) else 0f
-                val barCx = cx + mwlWaveSplitOrder[i] * split * mwlSplit
-
-                // Element `scale` (mwl-in-*) is separate from `height` (mwl-wave).
-                val elementScale = barScale.coerceAtLeast(0f)
+                val barCx = cx + mwlWaveSplitOrder[i] * split
                 val phase = mwlWaveWrap(rawWave + mwlWavePhaseShifts[i])
-                val rawHeight = if (waveFactor >= 1f) {
-                    mwlWaveHeight(phase, dot, big, mwlWaveEasing)
-                } else {
-                    dot
-                }
-                val h = rawHeight.coerceAtLeast(0f)
-                val rawRadius = if (waveFactor >= 1f) {
-                    mwlWaveRadius(phase, dotRadius, barRadius, mwlWaveEasing)
-                } else {
-                    dotRadius
-                }
-                val r = rawRadius.coerceAtLeast(0f) * elementScale
-
-                val effW = (MWL_PLUS_THICK * k * elementScale).coerceAtLeast(0f)
-                val effH = (h * elementScale).coerceAtLeast(0f)
-                val effR = r.coerceAtLeast(0f)
-                if (barAlpha > 0.001f && effW > 0.001f && effH > 0.001f) {
+                val h = (if (waving) mwlWaveHeight(phase, dot, big, mwlWaveEasing) else dot)
+                    .coerceAtLeast(0f)
+                val r = (if (waving) mwlWaveRadius(phase, dotRadius, barRadius, mwlWaveEasing) else dotRadius)
+                    .coerceAtLeast(0f)
+                val effW = dot.coerceAtLeast(0f)
+                val effH = h.coerceAtLeast(0f)
+                if (effW > 0.001f && effH > 0.001f) {
                     drawRoundRect(
-                        color = color.copy(alpha = color.alpha * barAlpha.coerceIn(0f, 1f)),
+                        color = color,
                         topLeft = Offset(barCx - effW / 2f, cy - effH / 2f),
                         size = androidx.compose.ui.geometry.Size(effW, effH),
-                        cornerRadius = CornerRadius(effR, effR),
+                        cornerRadius = CornerRadius(r, r),
                     )
                 }
             }
@@ -897,9 +791,6 @@ private fun mwlWaveRadius(phase: Float, dotRadius: Float, barRadius: Float, ease
 
 /** Wrap periodic `mwl-wave` phase, including staggered shifts, to `[0,1)`. */
 private fun mwlWaveWrap(t: Float): Float = ((t % 1f) + 1f) % 1f
-
-/** CSS `mwl-in-*` uses `mwlMorphEasing`; app `morphEasing` is unchanged. */
-private val mwlEase: CubicBezierEasing = mwlMorphEasing
 
 /** The pulsing ring drawn around the nav pill while a page loads. */
 @Composable
