@@ -800,7 +800,7 @@ fun MorphWaveLoader(
 
             // ---------- mwl-plus-vertical (mwl-plus-v) -> center dot ----------
             val vProg = if (!active && morph <= 0.25f) 0f else mwlEase.transform((morph / 0.7f).coerceIn(0f, 1f)).coerceIn(0f, 1f)
-            val vWidth = (MWL_PLUS_THICK + (MWL_DOT - MWL_PLUS_THICK) * vProg) * k
+            val vWidth = MWL_PLUS_THICK * k
             val vHeight = (MWL_PLUS_SIZE + (MWL_DOT - MWL_PLUS_SIZE) * vProg) * k
             val vRadius = (MWL_PLUS_RADIUS + (MWL_DOT_RADIUS - MWL_PLUS_RADIUS) * vProg) * k
             val vOpacity = when {
@@ -865,7 +865,7 @@ fun MorphWaveLoader(
                 }
                 val r = rawRadius.coerceAtLeast(0f) * elementScale
 
-                val effW = (dot * elementScale).coerceAtLeast(0f)
+                val effW = (MWL_PLUS_THICK * k * elementScale).coerceAtLeast(0f)
                 val effH = (h * elementScale).coerceAtLeast(0f)
                 val effR = r.coerceAtLeast(0f)
                 if (barAlpha > 0.001f && effW > 0.001f && effH > 0.001f) {

@@ -3198,7 +3198,8 @@ private fun BoxScope.NavPill(
                 vm.overlay == Overlay.None &&
                 !immersive &&
                 !vm.fullscreen &&
-                visible,
+                visible &&
+                !compact,
             modifier = Modifier.align(Alignment.Center),
             color = Color.White,
         )
@@ -3323,7 +3324,7 @@ private fun BoxScope.NavPill(
                 if (isCompact) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(
-                        vm.domain,
+                        if (vm.pipLoading) "Loading..." else vm.domain,
                         color = c.text,
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.SemiBold,
