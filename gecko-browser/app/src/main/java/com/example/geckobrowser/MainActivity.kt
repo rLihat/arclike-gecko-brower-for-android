@@ -123,90 +123,105 @@ class MainActivity : ComponentActivity() {
 
             // Single shared overlay-morph progress (same state as ChromeOverlay).
             val sheetProgress = remember { Animatable(0f) }
+            // Tab switcher's single progress, hoisted so back can scrub it too.
+            val tabsProgress = remember { Animatable(0f) }
+            // In-overlay pop progress for SheetBack / SettingsRouteUp.
+            val backPop = remember { Animatable(0f) }
             // Predictive back: held progress `b`, sign-encoded swipe edge
             // (+ = right edge, - = left edge); drives scale/shift/scrim.
             val backScrub = remember { Animatable(0f) }
+            var activeBackTarget by remember { mutableStateOf<BackTarget?>(null) }
             val reduceMotion = rememberReduceMotion()
 
-            BrowserRoot(vm, sheetProgress = sheetProgress, backScrub = backScrub, onPickAddon = {
-                addonPicker.launch(
-                    arrayOf(
-                        "application/x-xpinstall",
-                        "application/octet-stream",
-                        "application/zip",
-                        "*/*"
+            BrowserRoot(
+                vm = vm,
+                sheetProgress = sheetProgress,
+                tabsProgress = tabsProgress,
+                backScrub = backScrub,
+                backPop = backPop,
+                backTarget = activeBackTarget,
+                onPickAddon = {
+                    addonPicker.launch(
+                        arrayOf(
+                            "application/x-xpinstall",
+                            "application/octet-stream",
+                            "application/zip",
+                            "*/*"
+                        )
                     )
-                )
-            }, onExit = { finish() })
+                },
+                onExit = { finish() },
+            )
 
-            // Predictive Back (API 33+): collect progress, complete -> back,
-            // cancellation -> no state change. Clear-all-tabs popup is X-only.
+            // One owner for every surface rendered in the activity composition.
+            // `backTarget()` is computed once at gesture start; it can only
+            // change on commit, so the whole gesture animates one thing.
             PredictiveBackHandler(enabled = true) { progress: kotlinx.coroutines.flow.Flow<BackEventCompat> ->
-                // A sheet/full-screen that lives on `sheetProgress`. Page history
-                // (overlay == None) and the tab switcher are NOT scrubbed and
-                // get no page animation; last-page exit is left unconsumed.
-                val sheetOpen = vm.overlay != Overlay.None && vm.overlay != Overlay.Tabs
+                val target = vm.backTarget()
+                activeBackTarget = target
+                val sheetClose = target is BackTarget.SheetClose
+                val tabsClose = target is BackTarget.TabsClose
+                val pop = target is BackTarget.SheetBack || target is BackTarget.SettingsRouteUp
+                val prompt = (target is BackTarget.Prompt && target.kind != PromptKind.ClearAll) ||
+                    target is BackTarget.ContextMenu ||
+                    target is BackTarget.Find ||
+                    target is BackTarget.Fullscreen ||
+                    target is BackTarget.ExitConfirm
                 try {
-                    // Held progress `b`, sign-encoded swipe edge; scrub the SAME
-                    // p the sheet renders from. `PredictiveBackHandler` owns
-                    // commit/cancel; no separate velocity re-gate needed.
                     progress.collect { event ->
-                        val nb = event.progress.coerceIn(0f, 1f)
-                        // swipeEdge: 0 = left, 1 = right. Shift toward it.
+                        val b = event.progress.coerceIn(0f, 1f)
                         val dir = if (event.swipeEdge == 0) -1f else 1f
-                        if (sheetOpen) {
-                            sheetProgress.snapTo(backProgress(nb))
-                            backScrub.snapTo(nb * dir)
+                        when {
+                            sheetClose -> {
+                                sheetProgress.snapTo(backProgress(b))
+                                backScrub.snapTo(b * dir)
+                            }
+                            tabsClose -> {
+                                tabsProgress.snapTo(backProgress(b))
+                                backScrub.snapTo(b * dir)
+                            }
+                            pop -> {
+                                backPop.snapTo(b)
+                                backScrub.snapTo(b * dir)
+                            }
+                            prompt -> backScrub.snapTo(b * dir)
                         }
                     }
-                    if (sheetOpen) {
-                        // `PredictiveBackHandler` completes `progress` NORMALLY
-                        // only when back is actually invoked (edge slide past
-                        // the system threshold, fling, OR plain back; a plain
-                        // invocation emits no events, b == 0). Cancellation
-                        // arrives as CancellationException -> the catch below.
-                        // Do NOT re-gate on shouldCommitBack; Android already
-                        // applies the 35% / fling rule. Commit, THEN run back.
-                        sheetProgress.animateTo(0f, spatialSpring(reduceMotion))
+                    when {
+                        sheetClose -> {
+                            sheetProgress.animateTo(0f, spatialSpring(reduceMotion))
+                            backScrub.snapTo(0f)
+                        }
+                        tabsClose -> {
+                            tabsProgress.animateTo(0f, spatialSpring(reduceMotion))
+                            backScrub.snapTo(0f)
+                        }
+                        pop -> {
+                            backPop.animateTo(1f, spatialSpring(reduceMotion))
+                            backScrub.snapTo(0f)
+                        }
+                    }
+                    val consumed = vm.onBackPressed()
+                    if (!consumed && !vm.exitConfirm) finish()
+                    // Reset after the prompt state is gone so it never flashes
+                    // back to full opacity for a frame.
+                    if (prompt) backScrub.snapTo(0f)
+                    if (pop) {
+                        backPop.snapTo(0f)
                         backScrub.snapTo(0f)
-                        if (!vm.clearAllPrompt) {
-                            val consumed = vm.onBackPressed()
-                            if (!consumed) {
-                                val tab = vm.activeTab
-                                if (tab != null && tab.canGoBack) {
-                                    vm.goBack()
-                                } else {
-                                    // Last page: hand to system back-to-home.
-                                    vm.requestExitWithPrivateTabs()
-                                    if (!vm.exitConfirm) finish()
-                                }
-                            }
-                        }
                     }
-                    // Page-history back (not consumed here): no animation, the
-                    // action runs directly; last page uses system back-to-home.
-                    if (!sheetOpen && !vm.clearAllPrompt) {
-                        val consumed = vm.onBackPressed()
-                        if (!consumed) {
-                            val tab = vm.activeTab
-                            if (tab != null && tab.canGoBack) {
-                                vm.goBack()
-                            } else {
-                                vm.requestExitWithPrivateTabs()
-                                if (!vm.exitConfirm) finish()
-                            }
-                        }
-                    }
+                    activeBackTarget = null
                 } catch (e: kotlin.coroutines.cancellation.CancellationException) {
-                    // Gesture cancelled: spring p back to 1 and b to 0, run no
-                    // action, rethrow. NonCancellable so the spring still runs.
-                    val sheetOpen = vm.overlay != Overlay.None && vm.overlay != Overlay.Tabs
-                    if (sheetOpen) {
-                        kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
-                            sheetProgress.animateTo(1f, spatialSpring(reduceMotion))
-                            backScrub.animateTo(0f, spatialSpring(reduceMotion))
+                    // Cancelled: spring the scrubbed surface back, run nothing.
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                        when {
+                            sheetClose -> sheetProgress.animateTo(1f, spatialSpring(reduceMotion))
+                            tabsClose -> tabsProgress.animateTo(1f, spatialSpring(reduceMotion))
+                            pop -> backPop.animateTo(0f, spatialSpring(reduceMotion))
                         }
+                        backScrub.animateTo(0f, spatialSpring(reduceMotion))
                     }
+                    activeBackTarget = null
                     throw e
                 }
             }

@@ -1,6 +1,5 @@
 ﻿package com.example.geckobrowser.ui
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
@@ -23,10 +22,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,10 +52,20 @@ fun TranslateScreen(
     frost: ImageBitmap? = null,
 ) {
     val c = LocalArc.current
-    var picker by remember { mutableStateOf<TranslateTarget?>(null) }
+    // Hoisted to the VM so the single activity back owner can pop it first.
+    val picker = when (vm.translatePicker) {
+        "from" -> TranslateTarget.From
+        "to" -> TranslateTarget.To
+        else -> null
+    }
+    fun setPicker(target: TranslateTarget?) {
+        vm.translatePicker = when (target) {
+            TranslateTarget.From -> "from"
+            TranslateTarget.To -> "to"
+            null -> null
+        }
+    }
     LaunchedEffect(Unit) { vm.loadTranslateSupport() }
-    // Back inside the language list returns to the controls, not to the menu.
-    BackHandler(enabled = picker != null) { picker = null }
 
     val detected = vm.translateDetected
     val fromCode = vm.translateFrom.ifBlank { detected }
@@ -97,7 +102,7 @@ fun TranslateScreen(
             leading = {
                 Box(
                     Modifier.size(34.dp).clip(CircleShape).clickable {
-                        if (picker == null) onBack() else picker = null
+                        if (picker == null) onBack() else setPicker(null)
                     },
                     contentAlignment = Alignment.Center,
                 ) { Glyph(Ico.chevronLeft, c.text, size = 20.dp, strokeWidth = 2.2f) }
@@ -114,7 +119,7 @@ fun TranslateScreen(
                 onPick = { code ->
                     if (picker == TranslateTarget.From) vm.setTranslateFrom(code)
                     else vm.setTranslateTo(code)
-                    picker = null
+                    setPicker(null)
                 },
                 modifier = Modifier.weight(1f),
             )
@@ -181,14 +186,14 @@ fun TranslateScreen(
                             "Page language",
                             icon = { Glyph(Ico.globe, c.text, size = 19.dp, strokeWidth = 1.8f) },
                             value = vm.translateLanguageName(fromCode),
-                            onClick = { picker = TranslateTarget.From },
+                            onClick = { setPicker(TranslateTarget.From) },
                         )
                         SettingsRow(
                             "Translate into",
                             icon = { Glyph(Ico.translate, c.text, size = 18.dp, strokeWidth = 1.9f) },
                             value = if (toCode.isBlank()) "Select a language"
                             else vm.translateLanguageName(toCode),
-                            onClick = { picker = TranslateTarget.To },
+                            onClick = { setPicker(TranslateTarget.To) },
                         )
                     }
 

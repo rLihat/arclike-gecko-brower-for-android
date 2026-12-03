@@ -1,7 +1,5 @@
 ﻿package com.example.geckobrowser.ui
 
-import androidx.activity.BackEventCompat
-import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -89,6 +87,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -1196,16 +1195,14 @@ private fun SpaceManager(
     var showIconPicker by remember { mutableStateOf(false) }
     var showThemeEditor by remember { mutableStateOf(false) }
     var dragOffsetY by remember { mutableStateOf(0.dp) }
-    PredictiveBackHandler(enabled = true) { progress: kotlinx.coroutines.flow.Flow<BackEventCompat> ->
-        try {
-            progress.collect { }
-            onDismiss()
-        } catch (e: kotlin.coroutines.cancellation.CancellationException) { throw e }
-    }
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            dismissOnBackPress = false,
+        ),
     ) {
+        PredictiveBackDismiss(onDismiss = onDismiss) {
         // v5: bottom sheet, not a cramped centred dialog.
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
             Box(
@@ -1301,11 +1298,13 @@ private fun SpaceManager(
                 if (showIconPicker) {
                     androidx.compose.material3.AlertDialog(
                         onDismissRequest = { showIconPicker = false },
+                        properties = DialogProperties(dismissOnBackPress = false),
                         containerColor = c.menuCard,
                         titleContentColor = c.text,
                         textContentColor = c.text,
                         title = { androidx.compose.material3.Text("Icon", color = c.text) },
                         text = {
+                            PredictiveBackDismiss(onDismiss = { showIconPicker = false }) {
                             Column(
                                 Modifier.fillMaxWidth().height(240.dp).verticalScroll(rememberScrollState()),
                                 verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -1331,6 +1330,7 @@ private fun SpaceManager(
                                         }
                                     }
                                 }
+                            }
                             }
                         },
                         confirmButton = {},
@@ -1444,6 +1444,7 @@ private fun SpaceManager(
                 }
             }
         }
+        }
     }
 }
 
@@ -1465,13 +1466,12 @@ private fun ThemeEditorDialog(
     var grain by remember { mutableStateOf(0f) }
     var preset by remember { mutableStateOf<String?>(null) }
     var dragOffsetY by remember { mutableStateOf(0.dp) }
-    PredictiveBackHandler(enabled = true) { progress: kotlinx.coroutines.flow.Flow<BackEventCompat> ->
-        try { progress.collect { }; onDismiss() } catch (e: kotlin.coroutines.cancellation.CancellationException) { throw e }
-    }
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss,
+        properties = DialogProperties(dismissOnBackPress = false),
         title = { androidx.compose.material3.Text("Theme") },
         text = {
+            PredictiveBackDismiss(onDismiss = onDismiss) {
             Column(
                 Modifier.fillMaxWidth().offset(y = dragOffsetY).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -1519,6 +1519,7 @@ private fun ThemeEditorDialog(
                         )
                     }
                 }
+            }
             }
         },
         confirmButton = { androidx.compose.material3.TextButton(onClick = { onApply(a, b, cc, angle, blur, grain, preset) }) { androidx.compose.material3.Text("Apply") } },
@@ -1601,7 +1602,11 @@ private fun PinTreeSection(vm: BrowserViewModel, c: ArcColors) {
         }
     }
     if (showFolderMenu) {
-        Dialog(onDismissRequest = { showFolderMenu = false }) {
+        Dialog(
+            onDismissRequest = { showFolderMenu = false },
+            properties = DialogProperties(dismissOnBackPress = false),
+        ) {
+            PredictiveBackDismiss(onDismiss = { showFolderMenu = false }) {
             Column(
                 Modifier
                     .widthIn(max = 220.dp)
@@ -1611,6 +1616,7 @@ private fun PinTreeSection(vm: BrowserViewModel, c: ArcColors) {
                     .padding(4.dp),
             ) {
                 MenuItem(c, "New folder") { vm.createFolder(null); showFolderMenu = false }
+            }
             }
         }
     }
@@ -1710,7 +1716,11 @@ private fun PinContextMenu(
     onDismiss: () -> Unit,
 ) {
     var showIcons by remember { mutableStateOf(false) }
-    Dialog(onDismissRequest = onDismiss) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(dismissOnBackPress = false),
+    ) {
+        PredictiveBackDismiss(onDismiss = onDismiss) {
         Column(
             Modifier
                 .widthIn(max = 260.dp)
@@ -1729,9 +1739,14 @@ private fun PinContextMenu(
                 vm.deletePinNode(node.id); onDismiss()
             }
         }
+        }
     }
     if (showIcons) {
-        Dialog(onDismissRequest = { showIcons = false }) {
+        Dialog(
+            onDismissRequest = { showIcons = false },
+            properties = DialogProperties(dismissOnBackPress = false),
+        ) {
+            PredictiveBackDismiss(onDismiss = { showIcons = false }) {
             Column(
                 Modifier.widthIn(max = 260.dp).fillMaxWidth()
                     .clip(RoundedCornerShape(16.dp)).background(c.menuCard).padding(10.dp),
@@ -1757,6 +1772,7 @@ private fun PinContextMenu(
                 MenuItem(c, "Default folder icon") {
                     vm.setPinIcon(node.id, null); showIcons = false; onDismiss()
                 }
+            }
             }
         }
     }
@@ -1923,7 +1939,11 @@ private fun OpenTabsSection(vm: BrowserViewModel, c: ArcColors) {
 private fun RenameDialog(initial: String, onSave: (String) -> Unit, onDismiss: () -> Unit) {
     val c = LocalArc.current
     var value by remember { mutableStateOf(initial) }
-    Dialog(onDismissRequest = onDismiss) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(dismissOnBackPress = false),
+    ) {
+        PredictiveBackDismiss(onDismiss = onDismiss) {
         Column(
             Modifier
                 .widthIn(max = 280.dp)
@@ -1954,6 +1974,7 @@ private fun RenameDialog(initial: String, onSave: (String) -> Unit, onDismiss: (
                 }
             }
         }
+        }
     }
 }
 
@@ -1968,7 +1989,12 @@ private fun TabContextMenu(vm: BrowserViewModel, tab: TabInfo, c: ArcColors, onD
             it.deletedAt == null && vm.pinKeyOf(it.url) == key
     }
     var folderMode by remember { mutableStateOf(false) }
-    Popup(onDismissRequest = onDismiss, alignment = Alignment.TopStart) {
+    Popup(
+        onDismissRequest = onDismiss,
+        alignment = Alignment.TopStart,
+        properties = PopupProperties(dismissOnBackPress = false),
+    ) {
+        PredictiveBackDismiss(onDismiss = onDismiss) {
         Column(
             Modifier
                 .widthIn(min = 198.dp, max = 248.dp)
@@ -2052,6 +2078,7 @@ private fun TabContextMenu(vm: BrowserViewModel, tab: TabInfo, c: ArcColors, onD
                     vm.closeTab(tab.id); onDismiss()
                 }
             }
+        }
         }
     }
 }

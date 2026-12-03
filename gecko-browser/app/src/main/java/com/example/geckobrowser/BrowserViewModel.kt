@@ -115,6 +115,115 @@ enum class Overlay {
     ExtensionDetails, History, Translate, Passwords, About, ExtensionMenu, ReleaseNotes,
 }
 
+/** What system back will do. `backTarget()` is the only place this is decided. */
+sealed class BackTarget {
+    object None : BackTarget()
+    data class Prompt(val kind: PromptKind) : BackTarget()
+    object ContextMenu : BackTarget()
+    object Find : BackTarget()
+    object Fullscreen : BackTarget()
+    data class SheetClose(val overlay: Overlay) : BackTarget()
+    data class SheetBack(val overlay: Overlay, val to: Overlay) : BackTarget()
+    object SettingsRouteUp : BackTarget()
+    object TabsClose : BackTarget()
+    object PageHistory : BackTarget()
+    object Exit : BackTarget()
+    object ExitConfirm : BackTarget()
+}
+
+enum class PromptKind {
+    Browser, Permission, AndroidPermission, FilePicker, Download, PopupBlocked, Selection,
+    ClearAll,
+}
+
+/** Snapshot used by the pure resolver so it can be unit-tested without Android. */
+internal data class BackTargetState(
+    val overlay: Overlay,
+    val settingsRoute: String,
+    val canGoBack: Boolean,
+    val browserPrompt: Boolean = false,
+    val permissionPrompt: Boolean = false,
+    val androidPermissionRequest: Boolean = false,
+    val filePickerRequest: Boolean = false,
+    val pendingDownload: Boolean = false,
+    val popupBlocked: Boolean = false,
+    val selection: Boolean = false,
+    val clearAllPrompt: Boolean = false,
+    val contextMenu: Boolean = false,
+    val findOpen: Boolean = false,
+    val fullscreen: Boolean = false,
+    val exitConfirm: Boolean = false,
+    val translatePicker: Boolean = false,
+    val accountReturn: Overlay = Overlay.Menu,
+    val downloadsReturn: Overlay = Overlay.Menu,
+    val extensionsReturn: Overlay = Overlay.Menu,
+    val extensionReturn: Overlay = Overlay.Menu,
+    val extensionDetailsReturn: Overlay = Overlay.Extensions,
+    val historyReturn: Overlay = Overlay.Menu,
+    val translateReturn: Overlay = Overlay.Menu,
+    val passwordReturn: Overlay = Overlay.Menu,
+    val aboutReturn: Overlay = Overlay.Settings,
+    val releaseNotesReturn: Overlay = Overlay.Settings,
+    val popupReturn: Overlay = Overlay.None,
+)
+
+/**
+ * Mirrors the old `onBackPressed` check order exactly. Prompts and transient
+ * page UI win over the overlay stack, because that is what back dismissed.
+ */
+internal fun resolveBackTarget(s: BackTargetState): BackTarget = when {
+    s.browserPrompt -> BackTarget.Prompt(PromptKind.Browser)
+    s.permissionPrompt -> BackTarget.Prompt(PromptKind.Permission)
+    s.androidPermissionRequest -> BackTarget.Prompt(PromptKind.AndroidPermission)
+    s.filePickerRequest -> BackTarget.Prompt(PromptKind.FilePicker)
+    s.pendingDownload -> BackTarget.Prompt(PromptKind.Download)
+    s.popupBlocked -> BackTarget.Prompt(PromptKind.PopupBlocked)
+    s.selection -> BackTarget.Prompt(PromptKind.Selection)
+    // Clear-all is X-only; back is consumed without dismissing it.
+    s.clearAllPrompt -> BackTarget.Prompt(PromptKind.ClearAll)
+    s.contextMenu -> BackTarget.ContextMenu
+    s.findOpen -> BackTarget.Find
+    s.fullscreen -> BackTarget.Fullscreen
+    // The private-tabs exit sheet is modal over everything else.
+    s.exitConfirm -> BackTarget.ExitConfirm
+    else -> when (s.overlay) {
+        Overlay.None -> if (s.canGoBack) BackTarget.PageHistory else BackTarget.Exit
+        Overlay.Tabs -> BackTarget.TabsClose
+        Overlay.Search, Overlay.Menu -> BackTarget.SheetClose(s.overlay)
+        Overlay.Settings -> if (s.settingsRoute != "hub") {
+            BackTarget.SettingsRouteUp
+        } else {
+            BackTarget.SheetBack(Overlay.Settings, Overlay.Menu)
+        }
+        Overlay.SiteSettings -> BackTarget.SheetBack(Overlay.SiteSettings, Overlay.Menu)
+        Overlay.Account -> BackTarget.SheetBack(Overlay.Account, s.accountReturn)
+        Overlay.Downloads -> BackTarget.SheetBack(Overlay.Downloads, s.downloadsReturn)
+        Overlay.Extensions -> BackTarget.SheetBack(Overlay.Extensions, s.extensionsReturn)
+        Overlay.ExtensionDetails ->
+            BackTarget.SheetBack(Overlay.ExtensionDetails, s.extensionDetailsReturn)
+        Overlay.ExtensionPopup -> if (s.popupReturn == Overlay.None) {
+            BackTarget.SheetClose(Overlay.ExtensionPopup)
+        } else {
+            BackTarget.SheetBack(Overlay.ExtensionPopup, s.popupReturn)
+        }
+        Overlay.History -> BackTarget.SheetBack(Overlay.History, s.historyReturn)
+        Overlay.Translate -> if (s.translatePicker) {
+            BackTarget.SheetBack(Overlay.Translate, Overlay.Translate)
+        } else {
+            BackTarget.SheetBack(Overlay.Translate, s.translateReturn)
+        }
+        Overlay.Passwords -> BackTarget.SheetBack(Overlay.Passwords, s.passwordReturn)
+        Overlay.About -> BackTarget.SheetBack(Overlay.About, s.aboutReturn)
+        Overlay.ExtensionMenu -> if (s.extensionReturn == Overlay.None) {
+            BackTarget.SheetClose(Overlay.ExtensionMenu)
+        } else {
+            BackTarget.SheetBack(Overlay.ExtensionMenu, s.extensionReturn)
+        }
+        Overlay.ReleaseNotes ->
+            BackTarget.SheetBack(Overlay.ReleaseNotes, s.releaseNotesReturn)
+    }
+}
+
 /** What a tab's translation looks like right now; kept per tab. */
 private data class TabTranslation(
     /** Language Gecko detected in the document, or blank. */
@@ -1118,6 +1227,12 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     /** Current settings sub-page route — hub by default. */
     var settingsRoute by mutableStateOf("hub")
         private set
+
+    /**
+     * Translate's one-level language picker ("from"/"to"/null). Hoisted out of
+     * the screen so `backTarget()` can pop the picker before the overlay.
+     */
+    var translatePicker by mutableStateOf<String?>(null)
 
     /** Switch settings to a sub-page (or "hub" to return to the category menu). */
     fun updateSettingsRoute(route: String) { settingsRoute = route }
@@ -2952,6 +3067,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         clearActiveLoading()
         cancelDownloadPrompt()
         dismissContextMenu()
+        translatePicker = null
         overlay = Overlay.Translate
         compactPill = false
         loadTranslateSupport()
@@ -2964,6 +3080,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
 
     fun closeTranslate() {
         if (overlay != Overlay.Translate) return
+        translatePicker = null
         overlay = translateReturn
         translateReturn = Overlay.Menu
         compactPill = false
@@ -5344,107 +5461,116 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         compactPill = false
     }
 
+    /** The one source of truth for what system back will do. */
+    fun backTarget(): BackTarget = resolveBackTarget(
+        BackTargetState(
+            overlay = overlay,
+            settingsRoute = settingsRoute,
+            canGoBack = activeTab?.canGoBack == true,
+            browserPrompt = browserPrompt != null,
+            permissionPrompt = permissionPrompt != null,
+            androidPermissionRequest = androidPermissionRequest != null,
+            filePickerRequest = filePickerRequest != null,
+            pendingDownload = pendingDownload != null,
+            popupBlocked = popupBlocked != null,
+            selection = selectionState != null,
+            clearAllPrompt = clearAllPrompt,
+            contextMenu = contextMenu != null,
+            findOpen = findOpen,
+            fullscreen = fullscreen,
+            exitConfirm = exitConfirm,
+            translatePicker = translatePicker != null,
+            accountReturn = accountReturn,
+            downloadsReturn = downloadsReturn,
+            extensionsReturn = extensionsReturn,
+            extensionReturn = extensionReturn,
+            extensionDetailsReturn = extensionDetailsReturn,
+            historyReturn = historyReturn,
+            translateReturn = translateReturn,
+            passwordReturn = passwordReturn,
+            aboutReturn = aboutReturn,
+            releaseNotesReturn = releaseNotesReturn,
+            popupReturn = popupReturn,
+        )
+    )
+
     /** Handles the system back button; returns true when it was consumed. */
-    fun onBackPressed(): Boolean {
-        if (browserPrompt != null) {
-            cancelPrompt()
-            return true
+    fun onBackPressed(): Boolean = executeBackTarget(backTarget())
+
+    private fun executeBackTarget(target: BackTarget): Boolean = when (target) {
+        BackTarget.None -> false
+        is BackTarget.Prompt -> {
+            when (target.kind) {
+                PromptKind.Browser -> cancelPrompt()
+                PromptKind.Permission -> cancelPermissionPrompt()
+                PromptKind.AndroidPermission -> onAndroidPermissionsCanceled()
+                PromptKind.FilePicker -> filePickerRequest?.let { cancelFilePick(it.id) }
+                PromptKind.Download -> cancelDownloadPrompt()
+                PromptKind.PopupBlocked -> dismissPopupNotice()
+                PromptKind.Selection -> hideSelection()
+                PromptKind.ClearAll -> Unit
+            }
+            true
         }
-        if (permissionPrompt != null) {
-            cancelPermissionPrompt()
-            return true
-        }
-        if (androidPermissionRequest != null) {
-            onAndroidPermissionsCanceled()
-            return true
-        }
-        if (filePickerRequest != null) {
-            cancelFilePick(filePickerRequest!!.id)
-            return true
-        }
-        if (pendingDownload != null) {
-            cancelDownloadPrompt()
-            return true
-        }
-        if (popupBlocked != null) {
-            dismissPopupNotice()
-            return true
-        }
-        if (selectionState != null) {
-            hideSelection()
-            return true
-        }
-        if (contextMenu != null) {
+        BackTarget.ContextMenu -> {
             dismissContextMenu()
-            return true
+            true
         }
-        if (findOpen) {
+        BackTarget.Find -> {
             closeFind()
-            return true
+            true
         }
-        if (fullscreen) {
+        BackTarget.Fullscreen -> {
             exitFullscreen()
-            return true
+            true
         }
-        return when (overlay) {
-            Overlay.None -> false
-            Overlay.Translate -> {
-                closeTranslate()
-                true
+        BackTarget.ExitConfirm -> {
+            cancelExit()
+            true
+        }
+        is BackTarget.SheetClose -> {
+            when (target.overlay) {
+                Overlay.ExtensionPopup -> closeExtensionPopup(returnToPrevious = false)
+                Overlay.ExtensionMenu -> closeExtensionMenu()
+                else -> closeOverlay()
             }
-            Overlay.Account -> {
-                overlay = accountReturn
-                true
-            }
-            Overlay.Settings, Overlay.SiteSettings -> {
-                if (overlay == Overlay.Settings && settingsRoute != "hub") {
-                    updateSettingsRoute("hub")
-                    true
-                } else {
-                    overlay = Overlay.Menu
-                    true
+            true
+        }
+        is BackTarget.SheetBack -> {
+            when (target.overlay) {
+                Overlay.Account -> overlay = accountReturn
+                Overlay.Settings, Overlay.SiteSettings -> overlay = Overlay.Menu
+                Overlay.Extensions -> overlay = extensionsReturn
+                Overlay.ExtensionDetails -> closeExtensionDetails()
+                Overlay.ExtensionPopup -> closeExtensionPopup()
+                Overlay.ExtensionMenu -> closeExtensionMenu()
+                Overlay.Downloads -> closeDownloads()
+                Overlay.History -> closeHistory()
+                Overlay.Translate -> {
+                    if (translatePicker != null) translatePicker = null else closeTranslate()
                 }
+                Overlay.Passwords -> closePasswords()
+                Overlay.About -> closeAbout()
+                Overlay.ReleaseNotes -> closeReleaseNotes()
+                else -> overlay = target.to
             }
-            Overlay.Extensions -> {
-                overlay = extensionsReturn
-                true
-            }
-            Overlay.ExtensionDetails -> {
-                closeExtensionDetails()
-                true
-            }
-            Overlay.ExtensionPopup -> {
-                closeExtensionPopup()
-                true
-            }
-            Overlay.ExtensionMenu -> {
-                closeExtensionMenu()
-                true
-            }
-            Overlay.Downloads -> {
-                closeDownloads()
-                true
-            }
-            Overlay.History -> {
-                closeHistory()
-                true
-            }
-            Overlay.Passwords -> {
-                closePasswords()
-                true
-            }
-            Overlay.About -> {
-                closeAbout()
-                true
-            }
-            Overlay.ReleaseNotes -> {
-                closeReleaseNotes()
-                true
-            }
-            else -> {
-                overlay = Overlay.None
-                true
-            }
+            true
+        }
+        BackTarget.SettingsRouteUp -> {
+            updateSettingsRoute("hub")
+            true
+        }
+        BackTarget.TabsClose -> {
+            overlay = Overlay.None
+            true
+        }
+        BackTarget.PageHistory -> {
+            goBack()
+            true
+        }
+        BackTarget.Exit -> {
+            requestExitWithPrivateTabs()
+            false
         }
     }
 

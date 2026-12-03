@@ -32,6 +32,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -504,11 +505,13 @@ fun DownloadsScreen(vm: BrowserViewModel, onBack: () -> Unit) {
     if (ids != null) {
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
+            properties = DialogProperties(dismissOnBackPress = false),
             containerColor = c.surface,
             titleContentColor = c.text,
             textContentColor = c.text,
             title = { Text("Delete ${ids.size} download${if (ids.size == 1) "" else "s"}?") },
             text = {
+                PredictiveBackDismiss(onDismiss = { pendingDelete = null }) {
                 Column {
                     Text("The download will be removed from the list.", fontSize = 13.sp)
                     Spacer(Modifier.height(10.dp))
@@ -519,6 +522,7 @@ fun DownloadsScreen(vm: BrowserViewModel, onBack: () -> Unit) {
                         fontSize = 13.sp,
                         modifier = Modifier.clickable { alsoDeleteFile = !alsoDeleteFile },
                     )
+                }
                 }
             },
             confirmButton = {
@@ -1052,7 +1056,12 @@ fun ExtensionDetailsScreen(vm: BrowserViewModel, onBack: () -> Unit) {
     if (confirmRemove) {
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { confirmRemove = false },
-            title = { Text("Remove ${item.name}?", color = c.text) },
+            properties = DialogProperties(dismissOnBackPress = false),
+            title = {
+                PredictiveBackDismiss(onDismiss = { confirmRemove = false }) {
+                    Text("Remove ${item.name}?", color = c.text)
+                }
+            },
             confirmButton = {
                 TextButton(onClick = {
                     confirmRemove = false

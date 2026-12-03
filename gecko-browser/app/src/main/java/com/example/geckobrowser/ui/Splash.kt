@@ -41,6 +41,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.geckobrowser.BackTarget
 import com.example.geckobrowser.BrowserViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -311,7 +312,10 @@ private val splashEasing = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)
 fun BrowserRoot(
     vm: BrowserViewModel,
     sheetProgress: Animatable<Float, AnimationVector1D>,
+    tabsProgress: Animatable<Float, AnimationVector1D>? = null,
     backScrub: Animatable<Float, AnimationVector1D>? = null,
+    backPop: Animatable<Float, AnimationVector1D>? = null,
+    backTarget: BackTarget? = null,
     onPickAddon: () -> Unit,
     onExit: () -> Unit,
 ) {
@@ -352,7 +356,16 @@ fun BrowserRoot(
                     transformOrigin = TransformOrigin(0.5f, 0.42f)
                 },
         ) {
-            BrowserApp(vm, onPickAddon, onExit, sheetProgress, backScrub)
+            BrowserApp(
+                vm = vm,
+                onPickAddon = onPickAddon,
+                onExit = onExit,
+                sheetProgress = sheetProgress,
+                tabsProgress = tabsProgress,
+                backScrub = backScrub,
+                backPop = backPop,
+                backTarget = backTarget,
+            )
         }
         if (splashVisible) {
             HorizenSplash(

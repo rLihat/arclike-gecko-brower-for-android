@@ -42,8 +42,12 @@ fun FxaSignInDialog(vm: BrowserViewModel) {
     val c = LocalArc.current
     Dialog(
         onDismissRequest = { vm.fxaAuthUrl = null },
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            dismissOnBackPress = false,
+        ),
     ) {
+        PredictiveBackDismiss(onDismiss = { vm.fxaAuthUrl = null }) {
         Column(
             Modifier
                 .fillMaxSize()
@@ -107,6 +111,7 @@ fun FxaSignInDialog(vm: BrowserViewModel) {
                 },
                 modifier = Modifier.fillMaxSize(),
             )
+        }
         }
     }
 }

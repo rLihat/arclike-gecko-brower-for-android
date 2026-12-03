@@ -117,7 +117,9 @@ import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.example.geckobrowser.BackTarget
 import com.example.geckobrowser.BrowserViewModel
+import com.example.geckobrowser.PromptKind
 import com.example.geckobrowser.BrowserPromptState
 import com.example.geckobrowser.ChoiceOption
 import com.example.geckobrowser.ContextMenuState
@@ -143,7 +145,10 @@ fun BrowserApp(
     onPickAddon: () -> Unit,
     onExit: () -> Unit,
     sheetProgress: Animatable<Float, AnimationVector1D>,
+    tabsProgress: Animatable<Float, AnimationVector1D>? = null,
     backScrub: Animatable<Float, AnimationVector1D>? = null,
+    backPop: Animatable<Float, AnimationVector1D>? = null,
+    backTarget: BackTarget? = null,
 ) {
     val liveHost = BrowserViewModel.hostOf(vm.activeTab?.url.orEmpty())
     val liveAccent = if (liveHost.isNotBlank()) faviconAccent(liveHost) else null
@@ -249,13 +254,13 @@ fun BrowserApp(
         // 1 = carousel. Opening springs 0 -> 1, closing 1 -> 0 (interruptible);
         // reduced motion snaps to the same targets.
         var tabsVisible by remember { mutableStateOf(false) }
-        val tabsProgress = remember { Animatable(0f) }
+        val tabsAnim = tabsProgress ?: remember { Animatable(0f) }
         LaunchedEffect(overlay) {
             if (overlay == Overlay.Tabs) {
                 tabsVisible = true
-                tabsProgress.animateTo(1f, spatialSpring(reduceMotion))
+                tabsAnim.animateTo(1f, spatialSpring(reduceMotion))
             } else if (tabsVisible) {
-                tabsProgress.animateTo(0f, spatialSpring(reduceMotion))
+                tabsAnim.animateTo(0f, spatialSpring(reduceMotion))
                 tabsVisible = false
             }
         }
@@ -286,7 +291,7 @@ fun BrowserApp(
                 Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        val behind = tabsProgress.value
+                        val behind = tabsAnim.value
                         scaleX = pageBehindScale(behind) * pageScale.value
                         scaleY = pageBehindScale(behind) * pageScale.value
                         alpha = pageBehindAlpha(behind) *
@@ -342,7 +347,7 @@ fun BrowserApp(
                     vm = vm,
                     frost = pageFrost,
                     modifier = Modifier.graphicsLayer {
-                        val p = tabsProgress.value
+                        val p = tabsAnim.value
                         scaleX = surfaceScale(p)
                         scaleY = surfaceScale(p)
                         alpha = surfaceAlpha(p)
@@ -415,7 +420,15 @@ fun BrowserApp(
                 // blur layer was unstable on device (crashes), so GeckoView
                 // surfaces use the proven snapshot/tint path again.
                 CompositionLocalProvider(LocalArc provides chromeColors) {
-                    ChromeOverlay(vm, immersive, pageFrost, sheetProgress, backScrub)
+                    ChromeOverlay(
+                        vm = vm,
+                        immersive = immersive,
+                        pageFrost = pageFrost,
+                        sheetProgress = sheetProgress,
+                        backScrub = backScrub,
+                        backPop = backPop,
+                        backTarget = backTarget,
+                    )
                 }
                 Box(
                     Modifier
@@ -427,6 +440,7 @@ fun BrowserApp(
             }
         }
         if (vm.exitConfirm) {
+            val exitScrubbing = backTarget is BackTarget.ExitConfirm
             Box(
                 Modifier
                     .fillMaxSize()
@@ -437,6 +451,12 @@ fun BrowserApp(
                 Column(
                     Modifier
                         .fillMaxWidth(0.78f)
+                        .graphicsLayer {
+                            val b = if (exitScrubbing) abs(backScrub?.value ?: 0f) else 0f
+                            scaleX = 1f - 0.05f * b
+                            scaleY = 1f - 0.05f * b
+                            alpha = 1f - 0.25f * b
+                        }
                         .clip(RoundedCornerShape(18.dp))
                         .background(c.surface)
                         .then(rememberGlass(c.navSurface, fps = 15))
@@ -672,6 +692,8 @@ private fun ChromeOverlay(
     pageFrost: ImageBitmap? = null,
     sheetProgress: Animatable<Float, AnimationVector1D>,
     backScrub: Animatable<Float, AnimationVector1D>? = null,
+    backPop: Animatable<Float, AnimationVector1D>? = null,
+    backTarget: BackTarget? = null,
 ) {
     val c = LocalArc.current
     val frostOn = LocalFrost.current
@@ -887,16 +909,16 @@ private fun ChromeOverlay(
             })
             Overlay.SiteSettings -> ({ SiteSettingsScreen(vm, onBack = { vm.onBackPressed() }) })
             Overlay.Account -> ({ AccountScreen(vm) { vm.onBackPressed() } })
-            Overlay.Downloads -> ({ DownloadsScreen(vm) { vm.closeDownloads() } })
+            Overlay.Downloads -> ({ DownloadsScreen(vm) { vm.onBackPressed() } })
             Overlay.Extensions -> ({ ExtensionsScreen(vm) { vm.onBackPressed() } })
-            Overlay.ExtensionDetails -> ({ ExtensionDetailsScreen(vm) { vm.closeExtensionDetails() } })
-            Overlay.History -> ({ HistoryScreen(vm) { vm.closeHistory() } })
+            Overlay.ExtensionDetails -> ({ ExtensionDetailsScreen(vm) { vm.onBackPressed() } })
+            Overlay.History -> ({ HistoryScreen(vm) { vm.onBackPressed() } })
             Overlay.Translate -> ({
-                TranslateScreen(vm, onBack = { vm.closeTranslate() }, frost = pageFrost)
+                TranslateScreen(vm, onBack = { vm.onBackPressed() }, frost = pageFrost)
             })
-            Overlay.Passwords -> ({ PasswordsScreen(vm) { vm.closePasswords() } })
-            Overlay.About -> ({ AboutScreen(vm) { vm.closeAbout() } })
-            Overlay.ReleaseNotes -> ({ ReleaseNotesScreen(vm) { vm.closeReleaseNotes() } })
+            Overlay.Passwords -> ({ PasswordsScreen(vm) { vm.onBackPressed() } })
+            Overlay.About -> ({ AboutScreen(vm) { vm.onBackPressed() } })
+            Overlay.ReleaseNotes -> ({ ReleaseNotesScreen(vm) { vm.onBackPressed() } })
             Overlay.ExtensionPopup -> ({ ExtensionPopupSheet(vm) })
             Overlay.ExtensionMenu -> ({ ExtensionMenuSheet(vm) })
             else -> ({})
@@ -1027,6 +1049,12 @@ private fun ChromeOverlay(
             val contentStage = crossfadeIn(progress, start = 0.35f, end = 0.9f)
             val contentAlpha = contentStage
             val contentRise = 26.dp * (1f - contentStage)
+            // In-overlay back (settings sub-route, settings -> menu, account
+            // -> parent) pops the top page; it must never collapse to the pill.
+            // The progress is read inside graphicsLayer so the scrub never
+            // recomposes this sheet per frame.
+            val isPop = backTarget is BackTarget.SheetBack ||
+                backTarget is BackTarget.SettingsRouteUp
 
             Box(
                 Modifier
@@ -1039,11 +1067,17 @@ private fun ChromeOverlay(
                     .graphicsLayer {
                         val b = backScrub?.value ?: 0f
                         val magnitude = kotlin.math.abs(b)
-                        if (magnitude > 0f) {
-                            scaleX = backScale(magnitude)
-                            scaleY = backScale(magnitude)
-                            translationX = backShiftX(magnitude, 16.dp.toPx()) *
-                                (if (b < 0f) -1f else 1f)
+                        val popProgress = if (isPop) {
+                            (backPop?.value ?: 0f).coerceIn(0f, 1f)
+                        } else {
+                            0f
+                        }
+                        if (magnitude > 0f || popProgress > 0f) {
+                            val dir = if (b < 0f) -1f else 1f
+                            scaleX = backScale(magnitude) * (1f - 0.1f * popProgress)
+                            scaleY = backScale(magnitude) * (1f - 0.1f * popProgress)
+                            translationX = backShiftX(magnitude, 16.dp.toPx()) * dir +
+                                dir * 16.dp.toPx() * popProgress
                             transformOrigin = TransformOrigin(0.5f, 1f)
                         }
                     }
@@ -1413,14 +1447,34 @@ private fun ChromeOverlay(
 
         // Live page requests borrow the pill footprint; a permission question is
         // deliberately its own card so the site and permission stay readable.
-        PermissionPromptHost(vm)
-        BrowserPromptHost(vm)
+        // Prompt/context/find/fullscreen back scrubs only that layer; the sheet
+        // behind it is untouched.
+        val promptScrub = when (val t = backTarget) {
+            is BackTarget.Prompt -> if (t.kind == PromptKind.ClearAll) 0f else 1f
+            BackTarget.ContextMenu, BackTarget.Find, BackTarget.Fullscreen -> 1f
+            else -> 0f
+        }
+        Box(
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    // Read the scrub inside the layer: no per-frame recompose.
+                    val s = promptScrub * kotlin.math.abs(backScrub?.value ?: 0f)
+                    scaleX = 1f - 0.05f * s
+                    scaleY = 1f - 0.05f * s
+                    alpha = 1f - 0.3f * s
+                    transformOrigin = TransformOrigin(0.5f, 0.5f)
+                },
+        ) {
+            PermissionPromptHost(vm)
+            BrowserPromptHost(vm)
 
-        DownloadPromptHost(vm)
-        FindBarHost(vm)
-        PopupBlockedHost(vm)
-        SelectionHost(vm, screenW, screenH)
-        ContextMenuHost(vm, screenW, screenH)
+            DownloadPromptHost(vm)
+            FindBarHost(vm)
+            PopupBlockedHost(vm)
+            SelectionHost(vm, screenW, screenH)
+            ContextMenuHost(vm, screenW, screenH)
+        }
         ToastHost(vm, raised = pillVisible)
         DownloadFlightLayer(vm, screenW, screenH)
 

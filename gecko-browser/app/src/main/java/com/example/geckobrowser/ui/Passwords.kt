@@ -36,6 +36,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.geckobrowser.BrowserViewModel
@@ -75,8 +76,13 @@ fun PasswordsScreen(vm: BrowserViewModel, onBack: () -> Unit) {
     deleting?.let { target ->
         AlertDialog(
             onDismissRequest = { deleting = null },
+            properties = DialogProperties(dismissOnBackPress = false),
             title = { Text("Delete login?") },
-            text = { Text("Remove the saved login for ${target.host}?") },
+            text = {
+                PredictiveBackDismiss(onDismiss = { deleting = null }) {
+                    Text("Remove the saved login for ${target.host}?")
+                }
+            },
             confirmButton = {
                 TextButton(onClick = { vm.deleteLogin(target.id); deleting = null }) {
                     Text("Delete", color = pwRed)
@@ -88,9 +94,12 @@ fun PasswordsScreen(vm: BrowserViewModel, onBack: () -> Unit) {
     generated?.let { pw ->
         AlertDialog(
             onDismissRequest = { generated = null },
+            properties = DialogProperties(dismissOnBackPress = false),
             title = { Text("Generated password") },
             text = {
-                Text(pw, fontFamily = FontFamily.Monospace, fontSize = 14.sp)
+                PredictiveBackDismiss(onDismiss = { generated = null }) {
+                    Text(pw, fontFamily = FontFamily.Monospace, fontSize = 14.sp)
+                }
             },
             confirmButton = {
                 TextButton(onClick = { generated = null }) { Text("Done") }
@@ -343,8 +352,10 @@ private fun LoginEditor(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        properties = DialogProperties(dismissOnBackPress = false),
         title = { Text(if (initial == null) "Add login" else "Edit login") },
         text = {
+            PredictiveBackDismiss(onDismiss = onDismiss) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 EditorField("Host (e.g. example.com)", host) { host = it }
                 EditorField("Username or email", username) { username = it }
@@ -375,6 +386,7 @@ private fun LoginEditor(
                             .padding(horizontal = 6.dp, vertical = 4.dp),
                     )
                 }
+            }
             }
         },
         confirmButton = {

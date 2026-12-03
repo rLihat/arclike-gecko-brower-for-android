@@ -1,5 +1,7 @@
 package com.example.geckobrowser.ui
 
+import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
@@ -8,6 +10,17 @@ import androidx.compose.animation.core.TweenSpec
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 
 /**
  * horiZen motion tokens. Behaviour/visuals unchanged; only motion changes.
@@ -143,6 +156,46 @@ fun backShiftX(b: Float, maxShiftPx: Float): Float = maxShiftPx * b.coerceIn(0f,
 
 /** Back scrub: scrim multiplier. */
 fun backScrim(b: Float): Float = 1f - 0.5f * b.coerceIn(0f, 1f)
+
+/**
+ * Shared predictive-dismiss shell for Dialog/AlertDialog/Popup content. The
+ * handler must be composed inside the dialog window so it registers on that
+ * window's dispatcher; this helper wraps the content and animates the scrub.
+ */
+@Composable
+fun PredictiveBackDismiss(
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val reduceMotion = rememberReduceMotion()
+    val progress = remember { Animatable(0f) }
+    var edge by remember { mutableFloatStateOf(1f) }
+    PredictiveBackHandler { events ->
+        try {
+            events.collect { event ->
+                progress.snapTo(event.progress.coerceIn(0f, 1f))
+                edge = if (event.swipeEdge == 0) -1f else 1f
+            }
+            progress.animateTo(1f, spatialSpring(reduceMotion))
+            onDismiss()
+        } catch (e: kotlinx.coroutines.cancellation.CancellationException) {
+            withContext(NonCancellable) {
+                progress.animateTo(0f, spatialSpring(reduceMotion))
+            }
+            throw e
+        }
+    }
+    Box(
+        modifier.graphicsLayer {
+            val b = progress.value
+            scaleX = 1f - 0.06f * b
+            scaleY = 1f - 0.06f * b
+            alpha = 1f - 0.3f * b
+            translationX = edge * 16.dp.toPx() * b
+        },
+    ) { content() }
+}
 
 /** Tab switcher grows from the pill: scale 0.14 -> 1. */
 fun surfaceScale(p: Float): Float = lerp(0.14f, 1f, p)

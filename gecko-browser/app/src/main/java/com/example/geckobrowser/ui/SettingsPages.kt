@@ -1,6 +1,5 @@
 ﻿package com.example.geckobrowser.ui
 
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.border
@@ -27,6 +26,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.material3.AlertDialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -59,11 +59,6 @@ fun SettingsScreen(
 ) {
     val c = LocalArc.current
     val route = vm.settingsRoute
-    // Back inside a sub-page returns to the category hub; from the hub itself, leave Settings.
-    BackHandler {
-        if (route != "hub") vm.updateSettingsRoute("hub")
-        else onBack()
-    }
 
     ScreenHaze(enabled = LocalFrost.current && frost != null) {
     Box(Modifier.fillMaxSize()) {
@@ -608,8 +603,10 @@ private fun LookAndFeelPage(vm: BrowserViewModel) {
     if (textSizeDialog) {
         AlertDialog(
             onDismissRequest = { textSizeDialog = false },
+            properties = DialogProperties(dismissOnBackPress = false),
             title = { Text("Text size", color = c.text, fontWeight = FontWeight.SemiBold) },
             text = {
+                PredictiveBackDismiss(onDismiss = { textSizeDialog = false }) {
                 Column {
                     listOf(100, 115, 130, 150, 175, 200).forEach { size ->
                         TextButton(onClick = {
@@ -624,6 +621,7 @@ private fun LookAndFeelPage(vm: BrowserViewModel) {
                         }
                     }
                 }
+                }
             },
             confirmButton = { TextButton(onClick = { textSizeDialog = false }) { Text("Done", color = c.accent) } },
             containerColor = c.surface,
@@ -633,8 +631,10 @@ private fun LookAndFeelPage(vm: BrowserViewModel) {
     if (languageDialog) {
         AlertDialog(
             onDismissRequest = { languageDialog = false },
+            properties = DialogProperties(dismissOnBackPress = false),
             title = { Text("Language", color = c.text, fontWeight = FontWeight.SemiBold) },
             text = {
+                PredictiveBackDismiss(onDismiss = { languageDialog = false }) {
                 Column {
                     listOf("en-US" to "English (US)", "en-GB" to "English (UK)", "de" to "Deutsch",
                         "es" to "Español", "fr" to "Français", "ja" to "日本語").forEach { (tag, label) ->
@@ -645,6 +645,7 @@ private fun LookAndFeelPage(vm: BrowserViewModel) {
                             Text(label, color = if (tag == vm.appLocale) c.accent else c.text, fontSize = 15.sp)
                         }
                     }
+                }
                 }
             },
             confirmButton = { TextButton(onClick = { languageDialog = false }) { Text("Done", color = c.accent) } },
@@ -783,8 +784,10 @@ private fun SearchPreferencesPage(vm: BrowserViewModel) {
     if (folderDialog) {
         AlertDialog(
             onDismissRequest = { folderDialog = false },
+            properties = DialogProperties(dismissOnBackPress = false),
             title = { Text("Download folder", color = c.text, fontWeight = FontWeight.SemiBold) },
             text = {
+                PredictiveBackDismiss(onDismiss = { folderDialog = false }) {
                 Column {
                     Text(
                         "Subfolder inside the Downloads collection. Leave blank to use Download.",
@@ -794,6 +797,7 @@ private fun SearchPreferencesPage(vm: BrowserViewModel) {
                     )
                     Spacer(Modifier.height(10.dp))
                     EngineField(folderText, { folderText = it }, "e.g. horiZen")
+                }
                 }
             },
             confirmButton = {
@@ -1094,8 +1098,10 @@ private fun PrivacyAndSecurityPage(vm: BrowserViewModel) {
         var history by remember { mutableStateOf(true) }
         AlertDialog(
             onDismissRequest = { clearDataDialog = false },
+            properties = DialogProperties(dismissOnBackPress = false),
             title = { Text("Clear browsing data", color = c.text, fontWeight = FontWeight.SemiBold) },
             text = {
+                PredictiveBackDismiss(onDismiss = { clearDataDialog = false }) {
                 Column {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         ArcSwitch(cookies) { cookies = it }
@@ -1114,6 +1120,7 @@ private fun PrivacyAndSecurityPage(vm: BrowserViewModel) {
                         Spacer(Modifier.width(10.dp))
                         Text("Browsing history", color = c.text, fontSize = 14.sp)
                     }
+                }
                 }
             },
             confirmButton = {
@@ -1604,8 +1611,10 @@ fun ContainersPreferencesPage(vm: BrowserViewModel) {
     if (creating) {
         AlertDialog(
             onDismissRequest = { creating = false },
+            properties = DialogProperties(dismissOnBackPress = false),
             title = { Text("New container", color = c.text) },
             text = {
+                PredictiveBackDismiss(onDismiss = { creating = false }) {
                 BasicTextField(
                     value = draft,
                     onValueChange = { draft = it },
@@ -1615,6 +1624,7 @@ fun ContainersPreferencesPage(vm: BrowserViewModel) {
                     modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
                         .background(c.chip).padding(12.dp),
                 )
+                }
             },
             confirmButton = {
                 TextButton(onClick = { vm.addContainer(draft); creating = false }) { Text("Create") }
@@ -1625,8 +1635,10 @@ fun ContainersPreferencesPage(vm: BrowserViewModel) {
     editing?.let { item ->
         AlertDialog(
             onDismissRequest = { editing = null },
+            properties = DialogProperties(dismissOnBackPress = false),
             title = { Text("Rename container", color = c.text) },
             text = {
+                PredictiveBackDismiss(onDismiss = { editing = null }) {
                 BasicTextField(
                     value = draft,
                     onValueChange = { draft = it },
@@ -1636,6 +1648,7 @@ fun ContainersPreferencesPage(vm: BrowserViewModel) {
                     modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
                         .background(c.chip).padding(12.dp),
                 )
+                }
             },
             confirmButton = {
                 TextButton(onClick = { vm.renameContainer(item.key, draft); editing = null }) { Text("Save") }
