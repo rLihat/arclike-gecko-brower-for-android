@@ -179,7 +179,7 @@ fun PredictiveBackDismiss(
             }
             progress.animateTo(1f, spatialSpring(reduceMotion))
             onDismiss()
-        } catch (e: kotlinx.coroutines.cancellation.CancellationException) {
+        } catch (e: kotlin.coroutines.cancellation.CancellationException) {
             withContext(NonCancellable) {
                 progress.animateTo(0f, spatialSpring(reduceMotion))
             }
