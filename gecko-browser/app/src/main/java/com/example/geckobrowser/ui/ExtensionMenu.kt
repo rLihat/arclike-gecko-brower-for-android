@@ -59,8 +59,7 @@ fun ExtensionMenuSheet(vm: BrowserViewModel) {
         Box(
             Modifier
                 .fillMaxWidth()
-                .padding(top = 4.dp, bottom = 8.dp)
-                .swipeActions(onDown = { vm.closeExtensionMenu() }),
+                .padding(top = 4.dp, bottom = 8.dp),
             contentAlignment = Alignment.Center,
         ) {
             Box(Modifier.width(42.dp).height(5.dp).clip(RoundedCornerShape(3.dp)).background(c.handle))

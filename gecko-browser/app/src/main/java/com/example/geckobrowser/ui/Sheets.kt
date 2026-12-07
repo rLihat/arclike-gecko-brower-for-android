@@ -248,8 +248,7 @@ fun SearchSheet(
         Box(
             Modifier
                 .fillMaxWidth()
-                .padding(top = 4.dp, bottom = 14.dp)
-                .swipeActions(onDown = { vm.closeOverlay() }),
+                .padding(top = 4.dp, bottom = 14.dp),
         )
 
         // Flat field: engine badge left, centred text, close at the right end.
@@ -842,8 +841,7 @@ fun MenuSheet(vm: BrowserViewModel) {
         Box(
             Modifier
                 .fillMaxWidth()
-                .padding(top = 4.dp, bottom = 10.dp)
-                .swipeActions(onDown = { vm.closeOverlay() }),
+                .padding(top = 4.dp, bottom = 10.dp),
         )
 
         Row(
