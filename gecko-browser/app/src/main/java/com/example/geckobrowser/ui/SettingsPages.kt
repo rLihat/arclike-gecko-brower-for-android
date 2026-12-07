@@ -56,9 +56,11 @@ fun SettingsScreen(
     onBack: () -> Unit,
     /** Blurred snapshot of the page behind Settings. */
     frost: ImageBitmap? = null,
+    /** Override route for rendering a prior page during predictive back. */
+    routeName: String? = null,
 ) {
     val c = LocalArc.current
-    val route = vm.settingsRoute
+    val route = routeName ?: vm.settingsRoute
 
     ScreenHaze(enabled = LocalFrost.current && frost != null) {
     Box(Modifier.fillMaxSize()) {

@@ -174,7 +174,9 @@ fun SearchSheet(
     val keyboard = LocalSoftwareKeyboardController.current
     var engineMenu by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
-        focus.requestFocus()
+        // Quickly opening/closing Search can dispose the field before layout;
+        // focus is a convenience, never a crash.
+        runCatching { focus.requestFocus() }
         keyboard?.show()
     }
 

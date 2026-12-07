@@ -158,7 +158,9 @@ internal suspend fun captureAreaFrost(
         ) {
             old
         } else {
-            old?.recycle()
+            // Never recycle `old`: a timed-out PixelCopy request may still be
+            // writing into it. Replacing scratch.bitmap drops our reference;
+            // PixelCopy owns its pending target until its callback fires.
             val created = try {
                 Bitmap.createBitmap(src.width(), src.height(), Bitmap.Config.ARGB_8888)
             } catch (t: Throwable) {

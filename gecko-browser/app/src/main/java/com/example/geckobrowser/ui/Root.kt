@@ -891,7 +891,7 @@ private fun ChromeOverlay(
         var cancelProgress by remember { mutableFloatStateOf(0f) }
         var cancelDone by remember { mutableStateOf(false) }
 
-        val content: @Composable () -> Unit = when (activeSheet) {
+        fun contentFor(sheet: Overlay): @Composable () -> Unit = when (sheet) {
             Overlay.Search -> ({
                 SearchSheet(
                     vm,
@@ -924,12 +924,32 @@ private fun ChromeOverlay(
             else -> ({})
         }
 
+        val content: @Composable () -> Unit = contentFor(activeSheet)
+
+        // iOS-style in-sheet slide between menus: previous page + current page,
+        // horizontal slide only; no sheet scale/shrink, no scrim scrub.
+        val slideBack = (backTarget as? BackTarget.SheetBack)?.takeIf { it.overlay != it.to }
+        val settingsRouteUp = backTarget is BackTarget.SettingsRouteUp
+        val isSlide = slideBack != null || settingsRouteUp
+        val previousContent: @Composable () -> Unit = when {
+            slideBack != null -> contentFor(slideBack.to)
+            settingsRouteUp -> ({
+                SettingsScreen(
+                    vm,
+                    onBack = { vm.onBackPressed() },
+                    frost = pageFrost,
+                    routeName = "hub",
+                )
+            })
+            else -> ({})
+        }
+
         // Scrim only behind the bottom sheets; the full pages are opaque.
         // Driven by the SAME sheetProgress (no separate tween); full pages dim
         // nothing. Reading `sheetProgress.value` here scopes recomposition to
         // this small scrim, not the page.
-        val scrim = sheetProgress.value * (if (sheetFullHeight) 0f else 1f) *
-            backScrim(kotlin.math.abs(backScrub?.value ?: 0f))
+        val scrimBack = if (isSlide) 1f else backScrim(kotlin.math.abs(backScrub?.value ?: 0f))
+        val scrim = sheetProgress.value * (if (sheetFullHeight) 0f else 1f) * scrimBack
         if (scrim > 0.01f) {
             // Dim only. The blur belongs inside the panel; everything outside
             // the search/menu sheet stays sharp.
@@ -1053,8 +1073,7 @@ private fun ChromeOverlay(
             // -> parent) pops the top page; it must never collapse to the pill.
             // The progress is read inside graphicsLayer so the scrub never
             // recomposes this sheet per frame.
-            val isPop = backTarget is BackTarget.SheetBack ||
-                backTarget is BackTarget.SettingsRouteUp
+            val isPop = backTarget is BackTarget.SheetBack || settingsRouteUp
 
             Box(
                 Modifier
@@ -1062,8 +1081,9 @@ private fun ChromeOverlay(
                     .padding(bottom = bottom)
                     .width(w)
                     .height(h)
-                    // Predictive back: scale about bottom-centre and shift
-                    // toward the swipe edge; `backScrub` is sign-encoded.
+                    // Predictive back: iOS-style horizontal slide for menu-to-
+                    // menu back. Other pops keep scale/shift; sheet-close etc.
+                    // unaffected. `backScrub` is sign-encoded for legacy scrub.
                     .graphicsLayer {
                         val b = backScrub?.value ?: 0f
                         val magnitude = kotlin.math.abs(b)
@@ -1072,7 +1092,11 @@ private fun ChromeOverlay(
                         } else {
                             0f
                         }
-                        if (magnitude > 0f || popProgress > 0f) {
+                        if (isSlide) {
+                            scaleX = 1f
+                            scaleY = 1f
+                            translationX = 0f
+                        } else if (magnitude > 0f || popProgress > 0f) {
                             val dir = if (b < 0f) -1f else 1f
                             scaleX = backScale(magnitude) * (1f - 0.1f * popProgress)
                             scaleY = backScale(magnitude) * (1f - 0.1f * popProgress)
@@ -1181,6 +1205,18 @@ private fun ChromeOverlay(
                         Box(Modifier.fillMaxSize().background(c.sheet))
                     }
                 }
+                if (isSlide) {
+                    // iOS navigation pop: previous page rests underneath with
+                    // parallax (-30% -> 0); current page slides fully right.
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                val popProgress = (backPop?.value ?: 0f).coerceIn(0f, 1f)
+                                translationX = -screenW.toPx() * 0.30f * (1f - popProgress)
+                            },
+                    ) { previousContent() }
+                }
                 Box(
                     Modifier
                         .fillMaxSize()
@@ -1190,6 +1226,12 @@ private fun ChromeOverlay(
                             // alpha/translation — Fenix shows it as a flat fragment.
                             alpha = if (activeSheet == Overlay.ExtensionPopup) 1f else contentAlpha
                             translationY = if (rises) contentRise.toPx() else 0f
+                            translationX = if (isSlide) {
+                                val popProgress = (backPop?.value ?: 0f).coerceIn(0f, 1f)
+                                screenW.toPx() * popProgress
+                            } else {
+                                0f
+                            }
                         },
                 ) {
                     content()
