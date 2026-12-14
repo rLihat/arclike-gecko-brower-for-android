@@ -973,7 +973,9 @@ private fun ChromeOverlay(
         // to +0.04. Release settles to 0 (close) or 1 (stay).
         val sheetDragPx = with(density) { 240.dp.toPx() }
         val sheetScope = rememberCoroutineScope()
-        val sheetNested = remember(sheetDragPx, open) {
+        // Key on activeSheet too: Menu -> Settings keeps `open` true, and a
+        // stale capture would still allow drag-dismiss on non-Menu/Search pages.
+        val sheetNested = remember(sheetDragPx, open, activeSheet) {
             object : NestedScrollConnection {
                 var dyPx = 0f
                 override fun onPostScroll(
