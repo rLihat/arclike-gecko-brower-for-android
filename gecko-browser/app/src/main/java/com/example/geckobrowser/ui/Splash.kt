@@ -32,10 +32,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -45,25 +44,39 @@ import com.example.geckobrowser.BackTarget
 import com.example.geckobrowser.BrowserViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.PI
 import kotlin.math.min
+import kotlin.math.sin
+import kotlin.math.sqrt
 
 /** horiZen night field; deliberately independent of the light/dark chrome. */
 val HorizenNight = Color(0xFF160C42)
-private val HorizenDeep = Color(0xFF140A38)
 
-private data class Band(
-    val radius: Float,
-    val start: Color,
-    val mid: Color,
-    val end: Color,
+/** Ring radii and stroke on the 512-unit logo stage, outermost first. */
+private val ringRadii = floatArrayOf(176f, 112f, 48f)
+private const val ringStroke = 32f
+
+/** One waterline ripple: y, stroke, amplitude, wavelength, alpha (512 units). */
+private data class Ripple(
+    val y: Float,
+    val stroke: Float,
+    val amplitude: Float,
+    val wavelength: Float,
+    val alpha: Float,
 )
 
-/** The ring stack, outermost first, straight from the logo SVG. */
-private val bands = listOf(
-    Band(236f, Color(0xFF8A3DF0), Color(0xFFE0309F), Color(0xFF3B6DF0)),
-    Band(176f, Color(0xFFE0309F), Color(0xFFC23FD8), Color(0xFFE0309F)),
-    Band(116f, Color(0xFFC23FD8), Color(0xFF6A4CF5), Color(0xFF3FB0FF)),
-    Band(56f, Color(0xFFFFB3E6), Color(0xFFB49CFF), Color(0xFF9FD2FF)),
+/** Reflection rows under the horizon, fading with depth. */
+private val ripples = listOf(
+    Ripple(270f, 12f, 4f, 36f, 1.00f),
+    Ripple(283f, 9f, 6f, 30f, 0.95f),
+    Ripple(297f, 13f, 5f, 34f, 0.90f),
+    Ripple(313f, 9f, 7f, 28f, 0.82f),
+    Ripple(331f, 11f, 6f, 32f, 0.72f),
+    Ripple(351f, 8f, 6f, 26f, 0.62f),
+    Ripple(373f, 9f, 5f, 30f, 0.52f),
+    Ripple(397f, 7f, 4f, 24f, 0.42f),
+    Ripple(422f, 6f, 3f, 28f, 0.32f),
+    Ripple(446f, 5f, 2f, 22f, 0.22f),
 )
 
 private val wordmarkGradient = Brush.linearGradient(
@@ -71,176 +84,82 @@ private val wordmarkGradient = Brush.linearGradient(
 )
 
 /**
- * The logo, drawn natively so the rings can move. [progress] 0..1 expands the
- * stack out of the horizon like a sunrise; 1 is the resting mark.
+ * The logo: three white rings over a horizon with a rippled reflection.
+ * [progress] 0..1 expands the stack out of the horizon like a sunrise; 1 is
+ * the resting mark. [tint] is the ring ink (white on the night field, the
+ * chrome text colour on themed surfaces).
  */
 @Composable
-fun HorizenMark(progress: Float, modifier: Modifier = Modifier) {
+fun HorizenMark(
+    progress: Float,
+    modifier: Modifier = Modifier,
+    tint: Color = Color.White,
+) {
     Canvas(modifier) {
         val unit = min(size.width, size.height) / 512f
         val cx = size.width / 2f
         val cy = size.height / 2f
-        val discR = 256f * unit
         val p = progress.coerceIn(0f, 1f)
 
-        // A quiet halo so the disc doesn't sit on the field as a hard circle.
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(
-                    Color(0xFF6B2BD9).copy(alpha = 0.34f * p),
-                    Color(0xFF2B5FE0).copy(alpha = 0.16f * p),
-                    Color.Transparent,
-                ),
-                center = Offset(cx, cy + discR * 0.15f),
-                radius = discR * 1.35f,
-            ),
-            radius = discR * 1.35f,
-            center = Offset(cx, cy + discR * 0.15f),
-        )
-
-        val disc = Path().apply {
-            addOval(Rect(Offset(cx - discR, cy - discR), Size(discR * 2f, discR * 2f)))
-        }
-
-        clipPath(disc) {
-            // Faint magenta and blue glows behind the stack, as on the SVG disc.
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        Color(0xFFB0268F).copy(alpha = 0.52f * p),
-                        Color.Transparent,
-                    ),
-                    center = Offset(cx - 166f * unit, cy - 146f * unit),
-                    radius = 140f * unit,
-                ),
-                radius = 140f * unit,
-                center = Offset(cx - 166f * unit, cy - 146f * unit),
+        // Above the horizon: three concentric arcs expand outward.
+        ringRadii.forEachIndexed { index, radius ->
+            val stagger = (ringRadii.lastIndex - index) * 0.06f
+            val local = ((p - stagger) / 0.72f).coerceIn(0f, 1f)
+            if (local <= 0f) return@forEachIndexed
+            val eased = 1f - (1f - local) * (1f - local)
+            val r = radius * unit * (0.52f + 0.48f * eased)
+            drawArc(
+                color = tint.copy(alpha = 0.35f + 0.65f * eased),
+                startAngle = 180f,
+                sweepAngle = 180f,
+                useCenter = false,
+                topLeft = Offset(cx - r, cy - r),
+                size = Size(r * 2f, r * 2f),
+                style = Stroke(width = ringStroke * unit, cap = StrokeCap.Butt),
             )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        Color(0xFF2B5FE0).copy(alpha = 0.46f * p),
-                        Color.Transparent,
-                    ),
-                    center = Offset(cx + 184f * unit, cy + 144f * unit),
-                    radius = 150f * unit,
-                ),
-                radius = 150f * unit,
-                center = Offset(cx + 184f * unit, cy + 144f * unit),
-            )
-
-            // Above the horizon: stacked half-discs read as rings because each
-            // smaller one covers the middle of the previous one.
-            clipRect(0f, 0f, size.width, cy) {
-                bands.forEachIndexed { index, band ->
-                    val stagger = (bands.lastIndex - index) * 0.06f
-                    val local = ((p - stagger) / 0.72f).coerceIn(0f, 1f)
-                    if (local <= 0f) return@forEachIndexed
-                    val eased = 1f - (1f - local) * (1f - local)
-                    val r = band.radius * unit * (0.52f + 0.48f * eased)
-                    drawCircle(
-                        brush = Brush.linearGradient(
-                            colors = listOf(
-                                band.start.copy(alpha = 0.35f + 0.65f * eased),
-                                band.mid.copy(alpha = 0.35f + 0.65f * eased),
-                                band.end.copy(alpha = 0.35f + 0.65f * eased),
-                            ),
-                            start = Offset(cx - r, cy),
-                            end = Offset(cx + r, cy - r * 0.75f),
-                        ),
-                        radius = r,
-                        center = Offset(cx, cy),
-                    )
-                }
-            }
-
-            // Below: the same stack mirrored and fading into the water.
-            val mirror = ((p - 0.30f) / 0.55f).coerceIn(0f, 1f)
-            if (mirror > 0f) {
-                clipRect(0f, cy, size.width, size.height) {
-                    drawRect(
-                        color = HorizenDeep.copy(alpha = 0.85f * mirror),
-                        topLeft = Offset(0f, cy),
-                        size = Size(size.width, size.height - cy),
-                    )
-                    bands.forEachIndexed { index, band ->
-                        val inner = bands.getOrNull(index + 1)?.radius ?: 0f
-                        val r = band.radius * unit
-                        val path = Path().apply {
-                            fillType = PathFillType.EvenOdd
-                            addOval(Rect(Offset(cx - r, cy - r), Size(r * 2f, r * 2f)))
-                            if (inner > 0f) {
-                                val ir = inner * unit
-                                addOval(Rect(Offset(cx - ir, cy - ir), Size(ir * 2f, ir * 2f)))
-                            }
-                        }
-                        drawPath(
-                            brush = Brush.verticalGradient(
-                                colors = listOf(
-                                    band.start.copy(alpha = 0.42f * mirror),
-                                    band.mid.copy(alpha = 0.16f * mirror),
-                                    Color.Transparent,
-                                ),
-                                startY = cy,
-                                endY = cy + r,
-                            ),
-                            path = path,
-                        )
-                    }
-                }
-            }
-
-            // Glossy water: a pale wash from the horizon down, then a diagonal
-            // sheen across the glass (both fade with the mark's progress).
-            val wash = ((p - 0.30f) / 0.55f).coerceIn(0f, 1f)
-            if (wash > 0f) {
-                clipRect(0f, cy, size.width, size.height) {
-                    drawRect(
-                        brush = Brush.verticalGradient(
-                            colors = listOf(
-                                Color(0xFFD9C8FF).copy(alpha = 0.10f * wash),
-                                Color.Transparent,
-                            ),
-                            startY = cy,
-                            endY = size.height,
-                        ),
-                        topLeft = Offset(0f, cy),
-                        size = Size(size.width, size.height - cy),
-                    )
-                    drawRect(
-                        brush = Brush.linearGradient(
-                            colorStops = arrayOf(
-                                0f to Color.Transparent,
-                                0.38f to Color.Transparent,
-                                0.5f to Color(0xFFE6DCFF).copy(alpha = 0.30f * wash),
-                                0.62f to Color.Transparent,
-                                1f to Color.Transparent,
-                            ),
-                            start = Offset(cx - discR, cy),
-                            end = Offset(cx + discR, cy + discR),
-                        ),
-                        topLeft = Offset(0f, cy),
-                        size = Size(size.width, size.height - cy),
-                    )
-                }
-            }
         }
 
         // Bright glint along the horizon.
         val glint = ((p - 0.18f) / 0.42f).coerceIn(0f, 1f)
         if (glint > 0f) {
-            drawRect(
-                brush = Brush.horizontalGradient(
-                    colors = listOf(
-                        Color.Transparent,
-                        Color.White.copy(alpha = 0.9f * glint),
-                        Color.Transparent,
-                    ),
-                    startX = cx - 216f * unit,
-                    endX = cx + 216f * unit,
-                ),
-                topLeft = Offset(cx - 216f * unit, cy - 1.5f * unit),
-                size = Size(432f * unit, 3f * unit),
+            drawLine(
+                color = tint.copy(alpha = 0.9f * glint),
+                start = Offset(cx - 192f * unit * glint, cy),
+                end = Offset(cx + 192f * unit * glint, cy),
+                strokeWidth = 3f * unit,
+            )
+        }
+
+        // Below: wavy reflection rows, fading with depth.
+        val reflect = ((p - 0.30f) / 0.55f).coerceIn(0f, 1f)
+        if (reflect <= 0f) return@Canvas
+        ripples.forEachIndexed { index, row ->
+            val dy = row.y - 256f
+            val halfWidth = sqrt((192f * 192f - dy * dy).coerceAtLeast(0f)) * 0.92f
+            if (halfWidth <= 0f) return@forEachIndexed
+            val path = Path()
+            val startX = cx - halfWidth * unit
+            val endX = cx + halfWidth * unit
+            val phase = if (index % 2 == 0) 0f else PI.toFloat()
+            val yBase = cy + dy * unit
+            val step = 6f * unit
+            var x = startX
+            var first = true
+            while (x <= endX) {
+                val angle = ((x - startX) / unit) / row.wavelength * 2f * PI.toFloat() + phase
+                val y = yBase + sin(angle) * row.amplitude * unit
+                if (first) {
+                    path.moveTo(x, y)
+                    first = false
+                } else {
+                    path.lineTo(x, y)
+                }
+                x += step
+            }
+            drawPath(
+                path = path,
+                color = tint.copy(alpha = row.alpha * reflect),
+                style = Stroke(width = row.stroke * unit, cap = StrokeCap.Round),
             )
         }
     }

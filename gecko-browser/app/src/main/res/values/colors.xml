@@ -4,6 +4,7 @@
          bright horizon. Kept out of the chrome palette so the splash never
          changes with dark mode. -->
     <color name="horizen_night">#FF160C42</color>
+    <color name="horizen_black">#FF000000</color>
     <color name="horizen_deep">#FF140A38</color>
     <color name="horizen_band_outer">#FF8A3DF0</color>
     <color name="horizen_band_two">#FFE0309F</color>

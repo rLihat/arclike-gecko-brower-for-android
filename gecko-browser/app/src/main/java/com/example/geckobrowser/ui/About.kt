@@ -56,7 +56,7 @@ fun AboutScreen(vm: BrowserViewModel, onBack: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Spacer(Modifier.height(24.dp))
-            HorizenMark(progress = 1f, modifier = Modifier.size(140.dp))
+            HorizenMark(progress = 1f, modifier = Modifier.size(140.dp), tint = c.text)
             Spacer(Modifier.height(20.dp))
             Text(
                 "horiZen",
