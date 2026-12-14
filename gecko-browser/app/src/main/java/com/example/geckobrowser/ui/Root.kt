@@ -973,9 +973,6 @@ private fun ChromeOverlay(
         // to +0.04. Release settles to 0 (close) or 1 (stay).
         val sheetDragPx = with(density) { 240.dp.toPx() }
         val sheetScope = rememberCoroutineScope()
-        // Swipe-down dismissal in menus is intentionally disabled; vertical
-        // scrolling still belongs to the page, and back remains the exit.
-        val sheetDragDismissEnabled = false
         val sheetNested = remember(sheetDragPx, open) {
             object : NestedScrollConnection {
                 var dyPx = 0f
@@ -984,9 +981,7 @@ private fun ChromeOverlay(
                     available: Offset,
                     source: NestedScrollSource,
                 ): Offset {
-                    if (source != NestedScrollSource.Drag || !open || !sheetDragDismissEnabled) {
-                        return Offset.Zero
-                    }
+                    if (source != NestedScrollSource.Drag || !open) return Offset.Zero
                     // Down from the top of the list closes; up from the settled
                     // sheet rubber-bands, but never while a close is in flight.
                     if (available.y <= 0f && sheetProgress.value < 0.999f) {
@@ -1000,7 +995,7 @@ private fun ChromeOverlay(
                 }
 
                 override suspend fun onPreFling(available: Velocity): Velocity {
-                    if (!open || !sheetDragDismissEnabled || dyPx == 0f) return Velocity.Zero
+                    if (!open || dyPx == 0f) return Velocity.Zero
                     // Snapshot + reset first; then queue on the SAME scope as
                     // the scrub snapTos so ordering is FIFO and a queued snap
                     // can't cancel the settle animation.
@@ -1151,7 +1146,51 @@ private fun ChromeOverlay(
                         Modifier
                             .align(Alignment.TopCenter)
                             .fillMaxWidth()
-                            .height(28.dp),
+                            .height(28.dp)
+                            .pointerInput(activeSheet, open) {
+                                val tracker = VelocityTracker()
+                                var dyPx = 0f
+                                detectVerticalDragGestures(
+                                    onDragStart = {
+                                        dyPx = 0f
+                                        tracker.resetTracking()
+                                    },
+                                    onDragEnd = {
+                                        val vDown = tracker.calculateVelocity().y
+                                        val p = sheetProgress.value
+                                        if (shouldCloseSheet(p, vDown)) {
+                                            sheetScope.launch {
+                                                sheetProgress.animateTo(
+                                                    0f,
+                                                    spatialSpring(reduceMotion),
+                                                    initialVelocity = -velocityToProgress(vDown, sheetDragPx),
+                                                )
+                                                vm.closeOverlay()
+                                            }
+                                        } else {
+                                            sheetScope.launch {
+                                                sheetProgress.animateTo(
+                                                    1f,
+                                                    spatialSpring(reduceMotion),
+                                                    initialVelocity = -velocityToProgress(vDown, sheetDragPx),
+                                                )
+                                            }
+                                        }
+                                    },
+                                    onDragCancel = {
+                                        sheetScope.launch {
+                                            sheetProgress.animateTo(1f, spatialSpring(reduceMotion))
+                                        }
+                                    },
+                                ) { change, dragAmount ->
+                                    if (!open) return@detectVerticalDragGestures
+                                    dyPx += dragAmount
+                                    tracker.addPosition(change.uptimeMillis, change.position)
+                                    sheetScope.launch {
+                                        sheetProgress.snapTo(sheetScrubProgress(dyPx, sheetDragPx))
+                                    }
+                                }
+                            },
                     )
                 }
                 if (frostOn && activeSheet in frostedSheets) {
@@ -3374,7 +3413,6 @@ private fun BoxScope.NavPill(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         val tabsOrEmpty = vm.overlay == Overlay.Tabs || vm.tabs.isEmpty()
-                        val pillMenusOpen = menuMorph || searchMorph
                         PillButton(
                             onClick = { if (tabsOrEmpty) vm.openHistory() else vm.toggleTabs() },
                             onSwipeUp = { if (!tabsOrEmpty) vm.openTabs() },
@@ -3401,15 +3439,9 @@ private fun BoxScope.NavPill(
                                 android.util.Log.d("HZ", "plus long press -> chooser shown")
                             },
                             onSwipeUp = { vm.openSearch() },
-                            // Inside menus, horizontal/down pill swipes must not
-                            // fall through to back, tab switches, or close.
-                            onSwipeDown = if (pillMenusOpen) null else ({ vm.closeOverlay() }),
-                            onSwipeLeft = if (pillMenusOpen) null else ({
-                                if (vm.tabs.size > 1) { vm.switchTab(1); if (vm.hapticFeedback) haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
-                            }),
-                            onSwipeRight = if (pillMenusOpen) null else ({
-                                if (vm.tabs.size > 1) { vm.switchTab(-1); if (vm.hapticFeedback) haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
-                            }),
+                            onSwipeDown = { vm.closeOverlay() },
+                            onSwipeLeft = { if (vm.tabs.size > 1) { vm.switchTab(1); if (vm.hapticFeedback) haptics.performHapticFeedback(HapticFeedbackType.LongPress) } },
+                            onSwipeRight = { if (vm.tabs.size > 1) { vm.switchTab(-1); if (vm.hapticFeedback) haptics.performHapticFeedback(HapticFeedbackType.LongPress) } },
                         ) {
                             if (vm.pipLoading) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -3433,11 +3465,9 @@ private fun BoxScope.NavPill(
                         PillButton(
                             onClick = { vm.toggleMenu() },
                             onSwipeUp = { vm.openMenu() },
-                            // Horizontal/down swipes inside an open menu are
-                            // inert; only explicit controls or system back leave.
-                            onSwipeDown = null,
-                            onSwipeLeft = null,
-                            onSwipeRight = null,
+                            onSwipeDown = { vm.closeOverlay() },
+                            onSwipeLeft = { vm.navGesture(forward = false); if (vm.hapticFeedback) haptics.performHapticFeedback(HapticFeedbackType.LongPress) },
+                            onSwipeRight = { vm.navGesture(forward = true); if (vm.hapticFeedback) haptics.performHapticFeedback(HapticFeedbackType.LongPress) },
                             strictHorizontal = true,
                         ) {
                             Glyph(Ico.chevronUp, c.text, size = 24.dp, strokeWidth = 2.2f)
@@ -3460,11 +3490,9 @@ private fun BoxScope.NavPill(
                         PillButton(
                             onClick = { vm.toggleMenu() },
                             onSwipeUp = { vm.openMenu() },
-                            // Horizontal/down swipes inside an open menu are
-                            // inert; only explicit controls or system back leave.
-                            onSwipeDown = null,
-                            onSwipeLeft = null,
-                            onSwipeRight = null,
+                            onSwipeDown = { vm.closeOverlay() },
+                            onSwipeLeft = { vm.navGesture(forward = false); if (vm.hapticFeedback) haptics.performHapticFeedback(HapticFeedbackType.LongPress) },
+                            onSwipeRight = { vm.navGesture(forward = true); if (vm.hapticFeedback) haptics.performHapticFeedback(HapticFeedbackType.LongPress) },
                             strictHorizontal = true,
                         ) {
                             Glyph(Ico.chevronUp, c.text, size = 24.dp, strokeWidth = 2.2f,
@@ -3490,6 +3518,7 @@ private fun BoxScope.NavPill(
                 .clip(CircleShape)
                 .background(c.navSoft)
                 .border(1.dp, c.stroke, CircleShape)
+                .then(Modifier.swipeActions(onDown = { vm.closeOverlay() }))
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,

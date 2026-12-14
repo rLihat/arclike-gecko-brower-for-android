@@ -126,6 +126,7 @@ fun TabSwitcher(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
             ) { vm.closeOverlay() }
+            .swipeActions(threshold = 70.dp, onDown = { vm.closeOverlay() })
     ) {
         if (frost != null) {
             Image(
