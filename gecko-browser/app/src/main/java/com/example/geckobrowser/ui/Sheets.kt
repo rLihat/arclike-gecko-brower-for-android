@@ -310,9 +310,36 @@ fun SearchSheet(
                         },
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (showPrivate) {
-                        val haptics = LocalHapticFeedback.current
-                        val private = vm.pendingPrivateSearch
+                    // Empty field: private-tab toggle. Typed text: clear
+                    // button (circle-x), so the toggle never fights the text.
+                    if (field.text.isEmpty()) {
+                        if (showPrivate) {
+                            val haptics = LocalHapticFeedback.current
+                            val private = vm.pendingPrivateSearch
+                            Box(
+                                Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null,
+                                    ) {
+                                        vm.updatePendingPrivateSearch(!private)
+                                        if (vm.hapticFeedback) {
+                                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        }
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Glyph(
+                                    Ico.mask,
+                                    if (private) Color(0xFF9059FF) else c.muted,
+                                    size = 22.dp,
+                                    strokeWidth = 2.2f,
+                                )
+                            }
+                        }
+                    } else {
                         Box(
                             Modifier
                                 .size(32.dp)
@@ -321,19 +348,14 @@ fun SearchSheet(
                                     interactionSource = remember { MutableInteractionSource() },
                                     indication = null,
                                 ) {
-                                    vm.updatePendingPrivateSearch(!private)
-                                    if (vm.hapticFeedback) {
-                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    }
+                                    applyEdit(TextFieldValue(""))
+                                    // Clearing is not a focus change; keep the
+                                    // keyboard up even if the tap stole focus.
+                                    runCatching { focus.requestFocus() }
                                 },
                             contentAlignment = Alignment.Center,
                         ) {
-                            Glyph(
-                                Ico.mask,
-                                if (private) Color(0xFF9059FF) else c.muted,
-                                size = 22.dp,
-                                strokeWidth = 2.2f,
-                            )
+                            Glyph(Ico.circleX, c.muted, size = 22.dp, strokeWidth = 2.2f)
                         }
                     }
                 }

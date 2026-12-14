@@ -156,6 +156,7 @@ private val IcoChevronLeft: List<Path> by lazy { lucide("m 15 18 -6 -6 6 -6") }
 private val IcoChevronRight: List<Path> by lazy { lucide("m 9 18 6 -6 -6 -6") }
 private val IcoChevronDown: List<Path> by lazy { lucide("m 6 9 6 6 6 -6") }
 private val IcoClose: List<Path> by lazy { lucide("M 18 6 6 18", "m 6 6 12 12") }
+private val IcoCircleX: List<Path> by lazy { lucide("M 2 12 C 2 6.47715 6.47715 2 12 2 C 17.52285 2 22 6.47715 22 12 C 22 17.52285 17.52285 22 12 22 C 6.47715 22 2 17.52285 2 12 Z", "m 15 9 -6 6", "m 9 9 6 6") }
 private val IcoBack: List<Path> by lazy { lucide("m 12 19 -7 -7 7 -7", "M 19 12 H 5") }
 private val IcoForward: List<Path> by lazy { lucide("M 5 12 h 14", "m 12 5 7 7 -7 7") }
 private val IcoRefresh: List<Path> by lazy { lucide("M 21 12 a 9 9 0 1 1 -9 -9 c 2.52 0 4.93 1 6.74 2.74 L 21 8", "M 21 3 v 5 h -5") }
@@ -252,6 +253,7 @@ object Ico {
     val chevronRight = IcoChevronRight
     val chevronDown = IcoChevronDown
     val close = IcoClose
+    val circleX = IcoCircleX
     val back = IcoBack
     val forward = IcoForward
     val refresh = IcoRefresh
