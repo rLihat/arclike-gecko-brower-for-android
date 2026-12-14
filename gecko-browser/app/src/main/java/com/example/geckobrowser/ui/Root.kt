@@ -981,7 +981,13 @@ private fun ChromeOverlay(
                     available: Offset,
                     source: NestedScrollSource,
                 ): Offset {
-                    if (source != NestedScrollSource.Drag || !open) return Offset.Zero
+                    // Swipe-down dismissal is only for the Menu and Search
+                    // sheets; other overlays exit through their own controls.
+                    if (source != NestedScrollSource.Drag || !open ||
+                        activeSheet !in dragDismissSheets
+                    ) {
+                        return Offset.Zero
+                    }
                     // Down from the top of the list closes; up from the settled
                     // sheet rubber-bands, but never while a close is in flight.
                     if (available.y <= 0f && sheetProgress.value < 0.999f) {
@@ -995,7 +1001,9 @@ private fun ChromeOverlay(
                 }
 
                 override suspend fun onPreFling(available: Velocity): Velocity {
-                    if (!open || dyPx == 0f) return Velocity.Zero
+                    if (!open || activeSheet !in dragDismissSheets || dyPx == 0f) {
+                        return Velocity.Zero
+                    }
                     // Snapshot + reset first; then queue on the SAME scope as
                     // the scrub snapTos so ordering is FIFO and a queued snap
                     // can't cancel the settle animation.
@@ -3439,7 +3447,8 @@ private fun BoxScope.NavPill(
                                 android.util.Log.d("HZ", "plus long press -> chooser shown")
                             },
                             onSwipeUp = { vm.openSearch() },
-                            onSwipeDown = { vm.closeOverlay() },
+                            // Swipe-down dismiss is only for Menu and Search.
+                            onSwipeDown = if (menuMorph || searchMorph) ({ vm.closeOverlay() }) else null,
                             onSwipeLeft = { if (vm.tabs.size > 1) { vm.switchTab(1); if (vm.hapticFeedback) haptics.performHapticFeedback(HapticFeedbackType.LongPress) } },
                             onSwipeRight = { if (vm.tabs.size > 1) { vm.switchTab(-1); if (vm.hapticFeedback) haptics.performHapticFeedback(HapticFeedbackType.LongPress) } },
                         ) {
@@ -3465,7 +3474,8 @@ private fun BoxScope.NavPill(
                         PillButton(
                             onClick = { vm.toggleMenu() },
                             onSwipeUp = { vm.openMenu() },
-                            onSwipeDown = { vm.closeOverlay() },
+                            // Swipe-down dismiss is only for Menu and Search.
+                            onSwipeDown = if (menuMorph || searchMorph) ({ vm.closeOverlay() }) else null,
                             onSwipeLeft = { vm.navGesture(forward = false); if (vm.hapticFeedback) haptics.performHapticFeedback(HapticFeedbackType.LongPress) },
                             onSwipeRight = { vm.navGesture(forward = true); if (vm.hapticFeedback) haptics.performHapticFeedback(HapticFeedbackType.LongPress) },
                             strictHorizontal = true,
