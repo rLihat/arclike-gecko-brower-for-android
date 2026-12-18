@@ -257,7 +257,10 @@ fun BrowserApp(
                 tabsVisible = true
                 // A hand-scrub has now been adopted by the overlay.
                 vm.tabsScrubbing = false
-                tabsAnim.animateTo(1f, spatialSpring(reduceMotion))
+                // Carry the finger's release velocity into the opening spring.
+                val release = vm.tabReleaseVelocity
+                vm.tabReleaseVelocity = 0f
+                tabsAnim.animateTo(1f, spatialSpring(reduceMotion), initialVelocity = release)
             } else if (tabsVisible) {
                 tabsAnim.animateTo(0f, spatialSpring(reduceMotion))
                 tabsVisible = false
@@ -3408,10 +3411,22 @@ private fun BoxScope.NavPill(
     // before the swipe threshold springs it shut again.
     var tabPullDy by remember { mutableFloatStateOf(0f) }
     var tabScrubActive by remember { mutableStateOf(false) }
+    var tabLastAt by remember { mutableStateOf(0L) }
+    var tabVelocity by remember { mutableFloatStateOf(0f) }
     val tabPullThreshold = with(density) { 170.dp.toPx() }
     val onTabDrag: (Offset) -> Unit = { d ->
         onPillDrag(d)
         if (tabsProgress != null && vm.overlay == Overlay.None && vm.tabs.isNotEmpty()) {
+            if (!tabScrubActive) {
+                tabLastAt = SystemClock.uptimeMillis()
+                tabVelocity = 0f
+                vm.tabReleaseVelocity = 0f
+            }
+            val now = SystemClock.uptimeMillis()
+            val dt = (now - tabLastAt).coerceAtLeast(1L)
+            // Smoothed finger velocity (px/s, negative = upward).
+            tabVelocity = tabVelocity * 0.6f + (d.y / dt * 1000f) * 0.4f
+            tabLastAt = now
             tabPullDy = (tabPullDy + d.y).coerceAtMost(0f)
             val pull = (-tabPullDy / tabPullThreshold).coerceIn(0f, 1f)
             if (pull > 0.02f) {
@@ -3427,11 +3442,20 @@ private fun BoxScope.NavPill(
             // The discrete swipe-up (if recognized) has already set the
             // overlay; otherwise settle the stack back down.
             val opened = vm.overlay == Overlay.Tabs
+            // Progress units per second (upward finger = positive).
+            val release = (-tabVelocity / tabPullThreshold).coerceIn(-12f, 12f)
             // When the swipe commits, the overlay's LaunchedEffect springs
-            // tabsProgress from the scrubbed value to 1 - never a snap.
-            if (!opened) {
+            // tabsProgress from the scrubbed value to 1 - never a snap - and
+            // picks up this release velocity.
+            if (opened) {
+                vm.tabReleaseVelocity = release.coerceAtLeast(0f)
+            } else {
                 shakeScope.launch {
-                    tabsProgress?.animateTo(0f, spatialSpring(reduceMotion))
+                    tabsProgress?.animateTo(
+                        0f,
+                        spatialSpring(reduceMotion),
+                        initialVelocity = release,
+                    )
                     vm.tabsScrubbing = false
                 }
             }

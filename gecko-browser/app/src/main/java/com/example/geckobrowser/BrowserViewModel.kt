@@ -1287,6 +1287,9 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     /** True while the tab stack is being pulled up by hand. */
     var tabsScrubbing by mutableStateOf(false)
 
+    /** Release velocity of a tab-stack scrub, consumed by the opening spring. */
+    var tabReleaseVelocity by mutableFloatStateOf(0f)
+
     var zoom by mutableStateOf(100)
         private set
 
