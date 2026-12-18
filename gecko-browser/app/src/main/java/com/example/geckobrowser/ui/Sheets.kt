@@ -32,7 +32,9 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -51,6 +53,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -156,6 +159,9 @@ fun SearchSheet(
     // Tells the sheet's changer (chrome) when the expanded list is open, so the
     // sheet height and the pill hand-off stay in sync (58% → 78% of the screen).
     onExpandedChange: ((Boolean) -> Unit)? = null,
+    // Reports the hugging content height so the sheet can size itself to what
+    // is actually shown (no empty band under a short suggestion list).
+    onContentHeight: ((Dp) -> Unit)? = null,
 ) {
     val c = LocalArc.current
     val reduceMotion = rememberReduceMotion()
@@ -240,10 +246,25 @@ fun SearchSheet(
         }
     }
 
+    val density = LocalDensity.current
     Column(
         Modifier
-            .fillMaxSize()
-            .padding(horizontal = 16.dp),
+            // Hug the content unless the expanded tree owns the full sheet. The
+            // unbounded measure keeps the reported height independent of the
+            // panel's current (animating) height, so the sheet can grow into it.
+            .then(
+                if (expanded) {
+                    Modifier.fillMaxSize()
+                } else {
+                    Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true)
+                },
+            )
+            .padding(horizontal = 16.dp)
+            .onSizeChanged { size ->
+                if (!expanded) {
+                    onContentHeight?.invoke(with(density) { size.height.toDp() })
+                }
+            },
     ) {
         Box(
             Modifier
@@ -596,6 +617,8 @@ fun SearchSheet(
                 }
             }
         }
+        // Breathing room so the last row never sits flush on the rounded edge.
+        if (!expanded) Spacer(Modifier.height(10.dp))
     }
 }
 

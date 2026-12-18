@@ -750,6 +750,9 @@ private fun ChromeOverlay(
         // springs, not with p: Menu -> Settings grows the sheet while p stays 1
         // (A5) and predictive back shrinks it back the same way. Reduced motion
         // snaps to the same targets.
+        // Search reports its hugging content height, so a short suggestion
+        // list or an empty one never leaves a blank band in the sheet.
+        var searchContentH by remember { mutableFloatStateOf(0f) }
         val endHeight = remember {
             Animatable(if (sheetFullHeight) screenH.value else screenH.value * 0.47f)
                 .apply { updateBounds(lowerBound = 0f) }
@@ -759,8 +762,13 @@ private fun ChromeOverlay(
         val endTopRadius = remember {
             Animatable(if (sheetFullHeight) 0f else 30f).apply { updateBounds(lowerBound = 0f) }
         }
-        LaunchedEffect(sheetFullHeight, screenH) {
-            val targetH = if (sheetFullHeight) screenH.value else screenH.value * 0.47f
+        LaunchedEffect(sheetFullHeight, screenH, activeSheet, searchContentH) {
+            val targetH = when {
+                sheetFullHeight -> screenH.value
+                activeSheet == Overlay.Search && searchContentH > 0f ->
+                    searchContentH.coerceIn(120f, screenH.value * 0.47f)
+                else -> screenH.value * 0.47f
+            }
             val targetR = if (sheetFullHeight) 0f else 30f
             if (reduceMotion) {
                 endHeight.snapTo(targetH)
@@ -866,7 +874,8 @@ private fun ChromeOverlay(
                 if (window != null) {
                     // Capture only the panel's final rect. Outside the sheet
                     // the page must stay sharp, so no full-screen frost exists.
-                    val panelH = screenH * 0.47f
+                    // Search hugs its content, so read the live end height.
+                    val panelH = endHeight.value.dp
                     val panelRect = android.graphics.Rect(
                         0,
                         with(density) { (screenH - panelH - sheetLift).toPx() }.toInt(),
@@ -901,6 +910,7 @@ private fun ChromeOverlay(
                         if (overlay == Overlay.Search) searchAnchor = rect
                     },
                     onExpandedChange = { vm.searchExpanded = it },
+                    onContentHeight = { searchContentH = it.value },
                 )
             })
             Overlay.Menu -> ({ MenuSheet(vm) })
