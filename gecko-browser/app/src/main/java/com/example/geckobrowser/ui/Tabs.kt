@@ -235,6 +235,7 @@ fun TabSwitcher(
                                 selected = if (tab.id in selected) selected - tab.id else selected + tab.id
                             },
                             onSwipeStart = {},
+                            onBounds = { rect -> onCardBounds?.invoke(tab.id, rect) },
                         )
                     }
                 }

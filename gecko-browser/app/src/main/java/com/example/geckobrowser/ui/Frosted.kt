@@ -302,6 +302,21 @@ private fun frost(source: Bitmap, maxEdge: Int, radius: Int): Bitmap? {
 }
 
 /**
+ * One-shot CPU blur of a captured page thumbnail, used as the tab-preview
+ * backdrop. Unlike a PixelCopy frost it is ready immediately, so the sharp page
+ * can never show through while the tab card shrinks into place.
+ */
+internal suspend fun blurPageBitmap(
+    source: Bitmap,
+    maxEdge: Int = 180,
+    radius: Int = 8,
+): ImageBitmap? = withContext(Dispatchers.Default) {
+    // A hardware or recycled bitmap can refuse getPixels; the caller then
+    // simply keeps the plain tint.
+    runCatching { frost(source, maxEdge, radius) }.getOrNull()?.asImageBitmap()
+}
+
+/**
  * Some devices hand back an all-black frame for SurfaceView content. Rejecting
  * a flat capture keeps the fallback instead of painting a black rectangle.
  */

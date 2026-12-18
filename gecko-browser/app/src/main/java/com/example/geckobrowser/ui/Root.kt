@@ -252,6 +252,18 @@ fun BrowserApp(
         // Preview-area bounds per tab, so the page snapshot can spring from
         // full screen into its card (and back out of the picked one).
         val cardBounds = remember { androidx.compose.runtime.mutableStateMapOf<Long, Rect>() }
+        // CPU-blurred page thumbnail behind the stack: always ready, so no
+        // sharp frame can show through while the hero shrinks.
+        val stackThumb = vm.activeTab?.thumbnail
+        var stackBackdrop by remember { mutableStateOf<ImageBitmap?>(null) }
+        LaunchedEffect(stackThumb, tabsVisible, vm.tabsScrubbing) {
+            val on = tabsVisible || vm.tabsScrubbing
+            if (on && stackThumb != null) {
+                stackBackdrop = blurPageBitmap(stackThumb)
+            } else if (!on) {
+                stackBackdrop = null
+            }
+        }
         LaunchedEffect(overlay) {
             if (overlay == Overlay.Tabs) {
                 tabsVisible = true
@@ -375,17 +387,32 @@ fun BrowserApp(
             // shared tabsProgress inside graphicsLayer (no per-frame recompose).
             // `tabsScrubbing` mounts it while a swipe-up is still in flight.
             if (tabsVisible || vm.tabsScrubbing) {
+                // Blurred page behind the stack, fading with the same p.
+                val backdrop = stackBackdrop
+                if (backdrop != null) {
+                    Image(
+                        bitmap = backdrop,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer { alpha = tabsAnim.value.coerceIn(0f, 1f) },
+                    )
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .graphicsLayer { alpha = 0.28f * tabsAnim.value.coerceIn(0f, 1f) }
+                            .background(Color.Black),
+                    )
+                }
+                // The stack itself only fades; the hero below does the growing
+                // and shrinking, so nothing flies out of the pill.
                 TabSwitcher(
                     vm = vm,
                     frost = pageFrost,
                     onCardBounds = { id, rect -> cardBounds[id] = rect },
                     modifier = Modifier.graphicsLayer {
-                        val p = tabsAnim.value
-                        scaleX = surfaceScale(p)
-                        scaleY = surfaceScale(p)
-                        alpha = surfaceAlpha(p)
-                        translationY = surfaceTranslationY(p, size.height)
-                        transformOrigin = TransformOrigin(0.5f, 1f)
+                        alpha = surfaceAlpha(tabsAnim.value)
                     },
                 )
 
@@ -405,7 +432,9 @@ fun BrowserApp(
                                 val p = tabsAnim.value.coerceIn(0f, 1f)
                                 val end = cardBounds[vm.activeId]
                                 if (end == null || end.width <= 0f || end.height <= 0f) {
-                                    alpha = 0f
+                                    // Before the cards report bounds, stay as the
+                                    // full page (no pop); once settled, step aside.
+                                    alpha = if (p >= 0.999f) 0f else 1f
                                     return@graphicsLayer
                                 }
                                 // Cover the target so the landing matches the
