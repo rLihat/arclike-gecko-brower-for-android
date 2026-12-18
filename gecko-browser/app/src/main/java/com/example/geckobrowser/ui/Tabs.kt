@@ -4,6 +4,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.zIndex
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -27,8 +28,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -259,24 +259,31 @@ fun TabSwitcher(
                 }
             }
         } else {
-            LazyRow(
+            // Vertical stack (iOS Safari / Yab): cards overlap in a LazyColumn.
+            // Top padding centres the first card, so the active card sits in the
+            // middle of the screen after scrollToItem and becomes the stack
+            // focus; vertical scrolling owns drags, so cards only tap.
+            val stackCardH = maxHeight * 0.56f
+            val stackSide = (maxHeight - stackCardH) / 2f
+            LazyColumn(
                 state = state,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(
                     start = maxWidth * 0.06f,
                     end = maxWidth * 0.06f,
-                    top = 26.dp,
-                    bottom = 76.dp,
+                    top = stackSide,
+                    bottom = stackSide + 90.dp,
                 ),
-                // Cards overlap into a stack; the focused one sits on top.
-                horizontalArrangement = Arrangement.spacedBy((-40).dp),
-                verticalAlignment = Alignment.CenterVertically,
+                verticalArrangement = Arrangement.spacedBy(-stackCardH * 0.52f),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 itemsIndexed(tabs, key = { _, tab -> tab.id }) { index, tab ->
                     TabCard(
                         vm = vm,
                         tab = tab, active = tab.id == vm.activeId, width = cardWidth,
                         stackDistance = kotlin.math.abs(index - centerIndex),
+                        cardHeight = stackCardH,
+                        verticalStack = true,
                         grid = false, selecting = selecting, selected = tab.id in selected,
                         focusProgress = if (tab.id == vm.activeId && animKey > 0) {
                             focusAnim.value
@@ -296,41 +303,6 @@ fun TabSwitcher(
                         onSwipeStart = {},
                         onBounds = { rect -> onCardBounds?.invoke(tab.id, rect) },
                     )
-                }
-                item(key = "new-tab-card") {
-                    Column(
-                        Modifier
-                            .width(cardWidth)
-                            .fillMaxHeight()
-                            .padding(vertical = 2.dp),
-                    ) {
-                        Row(
-                            Modifier.fillMaxWidth().padding(bottom = 10.dp),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Glyph(Ico.plus, c.muted, size = 18.dp, strokeWidth = 2f)
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                "New tab",
-                                color = c.muted,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-                        Box(
-                            Modifier
-                                .fillMaxWidth()
-                                .weight(1f)
-                                .clip(RoundedCornerShape(20.dp))
-                                .background(c.menuCard)
-                                .border(1.dp, c.stroke, RoundedCornerShape(20.dp))
-                                .clickable { vm.openSearch() },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Glyph(Ico.plus, c.text, size = 38.dp, strokeWidth = 1.6f)
-                        }
-                    }
                 }
             }
         }
@@ -401,6 +373,10 @@ private fun TabCard(
     stackDistance: Int = 0,
     /** Window bounds of the preview area, for the page-to-card hero. */
     onBounds: ((androidx.compose.ui.geometry.Rect) -> Unit)? = null,
+    /** Fixed card height in the vertical stack; null keeps fill/210dp. */
+    cardHeight: Dp? = null,
+    /** Vertical stack: scrolling owns vertical drags, so the card only taps. */
+    verticalStack: Boolean = false,
     onSelect: () -> Unit,
     onClose: () -> Unit,
     onToggleSelect: () -> Unit,
@@ -480,7 +456,13 @@ private fun TabCard(
     Column(
         Modifier
             .width(width)
-            .then(if (grid) Modifier.height(210.dp) else Modifier.fillMaxHeight())
+            .then(
+                when {
+                    grid -> Modifier.height(210.dp)
+                    cardHeight != null -> Modifier.height(cardHeight)
+                    else -> Modifier.fillMaxHeight()
+                },
+            )
             .pointerInput(tab.id) {
                 detectTapGestures(onLongPress = {
                     longPressed = true
@@ -499,34 +481,41 @@ private fun TabCard(
                 rotationZ = stackRotate
             }
             .padding(vertical = 2.dp)
-            .pointerInput(tab.id) {
-                detectVerticalDragGestures(
-                    onVerticalDrag = { change, amount ->
-                        change.consume()
-                        if (dismiss.value == 0f) {
-                            drag = (drag + amount).coerceIn(-160f, 90f)
-                        }
-                    },
-                    onDragEnd = {
-                        when {
-                            drag <= -threshold -> scope.launch {
-                                // Let the card lift away, then let the row close
-                                // the gap by removing the tab.
-                                dismiss.animateTo(1f, fastSpring(reduceMotion))
-                                onClose()
-                                // Only after the card is actually gone.
-                                vm.showClearAllPrompt()
-                            }
-                            drag >= threshold -> {
-                                drag = 0f
-                                onSelect()
-                            }
-                            else -> drag = 0f
-                        }
-                    },
-                    onDragCancel = { drag = 0f },
-                )
-            }
+            .then(
+                if (verticalStack) {
+                    // Vertical scrolling owns the drag; tap to select.
+                    Modifier
+                } else {
+                    Modifier.pointerInput(tab.id) {
+                        detectVerticalDragGestures(
+                            onVerticalDrag = { change, amount ->
+                                change.consume()
+                                if (dismiss.value == 0f) {
+                                    drag = (drag + amount).coerceIn(-160f, 90f)
+                                }
+                            },
+                            onDragEnd = {
+                                when {
+                                    drag <= -threshold -> scope.launch {
+                                        // Let the card lift away, then let the row close
+                                        // the gap by removing the tab.
+                                        dismiss.animateTo(1f, fastSpring(reduceMotion))
+                                        onClose()
+                                        // Only after the card is actually gone.
+                                        vm.showClearAllPrompt()
+                                    }
+                                    drag >= threshold -> {
+                                        drag = 0f
+                                        onSelect()
+                                    }
+                                    else -> drag = 0f
+                                }
+                            },
+                            onDragCancel = { drag = 0f },
+                        )
+                    }
+                },
+            )
             .clickable(
                 interactionSource = pressSource,
                 indication = LocalIndication.current,
