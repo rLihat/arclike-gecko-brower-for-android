@@ -391,82 +391,98 @@ fun SearchSheet(
                     shrinkTowards = Alignment.Top,
                 ),
         ) {
-            Box(
-                Modifier.fillMaxWidth().padding(top = 6.dp),
-                contentAlignment = Alignment.TopCenter,
+            // Same rhythm as the essentials row below: full width, 8dp gaps,
+            // 46dp rows and a 24dp favicon, so the two surfaces line up.
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 8.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(c.menuCard)
+                    .border(1.dp, c.stroke, RoundedCornerShape(18.dp))
+                    .padding(8.dp),
             ) {
-                Column(
-                    Modifier
-                        .widthIn(max = 322.dp)
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(c.menuCard)
-                        .border(1.dp, c.stroke, RoundedCornerShape(16.dp))
-                        .padding(6.dp),
-                ) {
-                    Column(Modifier.heightIn(max = 210.dp).verticalScroll(rememberScrollState())) {
-                        vm.engines.forEach { e ->
-                            val selected = e.id == engine.id
-                            val isDefault = e.id == vm.defaultSearchEngineId
-                            Row(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(11.dp))
-                                    .background(if (selected) c.chip else Color.Transparent)
-                                    .clickable {
-                                        vm.setTemporaryEngine(e.id)
-                                        engineMenu = false
-                                    }
-                                    .padding(horizontal = 10.dp, vertical = 9.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                SiteFavicon(e.host, e.name, 20.dp)
-                                Spacer(Modifier.width(10.dp))
-                                Text(
-                                    e.name,
-                                    color = c.text,
-                                    fontSize = 13.5.sp,
-                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                if (isDefault) {
-                                    Text(
-                                        "Default",
-                                        color = c.accent,
-                                        fontSize = 9.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        letterSpacing = 0.4.sp,
-                                        modifier = Modifier
-                                            .border(1.dp, c.accent, RoundedCornerShape(6.dp))
-                                            .padding(horizontal = 5.dp, vertical = 1.dp),
-                                    )
-                                    Spacer(Modifier.width(8.dp))
+                Column(Modifier.heightIn(max = 210.dp).verticalScroll(rememberScrollState())) {
+                    vm.engines.forEach { e ->
+                        val selected = e.id == engine.id
+                        val isDefault = e.id == vm.defaultSearchEngineId
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(46.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (selected) c.chip else Color.Transparent)
+                                .clickable {
+                                    vm.setTemporaryEngine(e.id)
+                                    engineMenu = false
                                 }
-                                Text(if (selected) "✓" else "", color = c.accent, fontSize = 13.sp)
+                                .padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            SiteFavicon(e.host, e.name, 24.dp)
+                            Spacer(Modifier.width(12.dp))
+                            Text(
+                                e.name,
+                                color = c.text,
+                                fontSize = 14.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (isDefault) {
+                                Text(
+                                    "Default",
+                                    color = c.accent,
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.4.sp,
+                                    modifier = Modifier
+                                        .border(1.dp, c.accent, RoundedCornerShape(6.dp))
+                                        .padding(horizontal = 5.dp, vertical = 1.dp),
+                                )
+                                Spacer(Modifier.width(8.dp))
+                            }
+                            // Fixed trailing slot so the check never nudges the
+                            // "Default" badge out of alignment between rows.
+                            Box(Modifier.width(18.dp), contentAlignment = Alignment.CenterEnd) {
+                                if (selected) {
+                                    Glyph(Ico.check, c.accent, size = 15.dp, strokeWidth = 2.2f)
+                                }
                             }
                         }
                     }
+                }
 
-                    Box(Modifier.fillMaxWidth().height(1.dp).background(c.hairline))
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(11.dp))
-                            .clickable {
-                                engineMenu = false
-                                vm.closeOverlay()
-                                vm.updateSettingsRoute("search")
-                                vm.openSettings()
-                            }
-                            .padding(horizontal = 10.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Glyph(Ico.chevronRight, c.accent, size = 15.dp, strokeWidth = 2.2f)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Manage search providers", color = c.accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    }
+                Box(
+                    Modifier
+                        .padding(horizontal = 4.dp)
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(c.hairline),
+                )
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(44.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable {
+                            engineMenu = false
+                            vm.closeOverlay()
+                            vm.updateSettingsRoute("search")
+                            vm.openSettings()
+                        }
+                        .padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Glyph(Ico.chevronRight, c.accent, size = 15.dp, strokeWidth = 2.2f)
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        "Manage search providers",
+                        color = c.accent,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
                 }
             }
         }
@@ -506,8 +522,11 @@ fun SearchSheet(
             }
         }
 
+        // Nothing to suggest (or the feature is off): the whole block collapses.
+        // It is content-sized and capped, so a short list never reserves the
+        // rest of the sheet.
         AnimatedVisibility(
-            visible = rows.isNotEmpty() && !engineMenu && !expanded,
+            visible = vm.suggestionsEnabled && rows.isNotEmpty() && !engineMenu && !expanded,
             enter = fadeIn(if (reduceMotion) snap<Float>() else fadeTween(160)) +
                 slideInVertically(
                     initialOffsetY = { it / 2 },
@@ -526,7 +545,12 @@ fun SearchSheet(
                     shrinkTowards = Alignment.Top,
                 ),
         ) {
-            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 320.dp)
+                    .verticalScroll(rememberScrollState()),
+            ) {
                 Spacer(Modifier.height(8.dp))
                 rows.forEach { row ->
                     Row(
