@@ -12,6 +12,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -258,11 +259,9 @@ fun TabSwitcher(
                     }
                 }
             }
-        } else {
-            // Vertical stack (iOS Safari / Yab): cards overlap in a LazyColumn.
-            // Top padding centres the first card, so the active card sits in the
-            // middle of the screen after scrollToItem and becomes the stack
-            // focus; vertical scrolling owns drags, so cards only tap.
+        } else if (vm.verticalTabStack) {
+            // Experimental vertical stack: overlapping cards in a LazyColumn.
+            // Vertical scrolling owns drags, so cards dismiss left/right.
             val stackCardH = maxHeight * 0.56f
             val stackSide = (maxHeight - stackCardH) / 2f
             LazyColumn(
@@ -284,6 +283,44 @@ fun TabSwitcher(
                         stackDistance = kotlin.math.abs(index - centerIndex),
                         cardHeight = stackCardH,
                         verticalStack = true,
+                        grid = false, selecting = selecting, selected = tab.id in selected,
+                        focusProgress = 1f,
+                        onSelect = {
+                            if (selecting) {
+                                selected = if (tab.id in selected) selected - tab.id else selected + tab.id
+                            } else if (tab.id == vm.activeId) vm.closeOverlay() else vm.selectTab(tab.id)
+                        },
+                        onClose = { vm.closeTab(tab.id) },
+                        onToggleSelect = {
+                            selecting = true
+                            selected = if (tab.id in selected) selected - tab.id else selected + tab.id
+                        },
+                        onSwipeStart = {},
+                        onBounds = { rect -> onCardBounds?.invoke(tab.id, rect) },
+                    )
+                }
+            }
+        } else {
+            // iOS Safari fan: horizontal cards, the active one centred with its
+            // neighbours peeking in from both edges. Symmetric padding plus
+            // scrollToItem(activeIndex) is what centres it.
+            LazyRow(
+                state = state,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                    start = maxWidth * 0.06f,
+                    end = maxWidth * 0.06f,
+                    top = 26.dp,
+                    bottom = 76.dp,
+                ),
+                horizontalArrangement = Arrangement.spacedBy(-cardWidth * 0.26f),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                itemsIndexed(tabs, key = { _, tab -> tab.id }) { index, tab ->
+                    TabCard(
+                        vm = vm,
+                        tab = tab, active = tab.id == vm.activeId, width = cardWidth,
+                        stackDistance = kotlin.math.abs(index - centerIndex),
                         grid = false, selecting = selecting, selected = tab.id in selected,
                         focusProgress = if (tab.id == vm.activeId && animKey > 0) {
                             focusAnim.value
@@ -375,7 +412,7 @@ private fun TabCard(
     onBounds: ((androidx.compose.ui.geometry.Rect) -> Unit)? = null,
     /** Fixed card height in the vertical stack; null keeps fill/210dp. */
     cardHeight: Dp? = null,
-    /** Vertical stack: scrolling owns vertical drags, so the card only taps. */
+    /** Vertical stack: vertical scroll owns drags; dismiss with a horizontal swipe. */
     verticalStack: Boolean = false,
     onSelect: () -> Unit,
     onClose: () -> Unit,
@@ -434,6 +471,8 @@ private fun TabCard(
     // Drag tracking for the two vertical card gestures: up dismisses, down
     // focuses the tab (the same result as a tap).
     var drag by remember { mutableFloatStateOf(0f) }
+    // Horizontal dismiss (vertical stack and grid): left or right.
+    var dragX by remember { mutableFloatStateOf(0f) }
     val dismiss = remember { Animatable(0f) }
     val threshold = with(density) { 26.dp.toPx() }
     val lift = with(density) { 64.dp.toPx() }
@@ -477,14 +516,38 @@ private fun TabCard(
                 scaleX = scale * focusScale * pressScale * stackScale
                 scaleY = scale * focusScale * pressScale * stackScale
                 alpha = baseAlpha * stackAlpha * (1f - dismiss.value)
+                translationX = dragX
                 translationY = drag - lift * dismiss.value + focusYpx + stackShiftPx
                 rotationZ = stackRotate
             }
             .padding(vertical = 2.dp)
             .then(
-                if (verticalStack) {
-                    // Vertical scrolling owns the drag; tap to select.
-                    Modifier
+                if (verticalStack || grid) {
+                    // Vertical stack / grid: the list owns vertical scrolling,
+                    // so a card is dismissed by swiping it left or right and
+                    // tap is the only way to select.
+                    Modifier.pointerInput(tab.id) {
+                        detectHorizontalDragGestures(
+                            onHorizontalDrag = { change, amount ->
+                                change.consume()
+                                if (dismiss.value == 0f) {
+                                    dragX = (dragX + amount).coerceIn(-180f, 180f)
+                                }
+                            },
+                            onDragEnd = {
+                                if (kotlin.math.abs(dragX) >= threshold) {
+                                    scope.launch {
+                                        dismiss.animateTo(1f, fastSpring(reduceMotion))
+                                        onClose()
+                                        vm.showClearAllPrompt()
+                                    }
+                                } else {
+                                    dragX = 0f
+                                }
+                            },
+                            onDragCancel = { dragX = 0f },
+                        )
+                    }
                 } else {
                     Modifier.pointerInput(tab.id) {
                         detectVerticalDragGestures(

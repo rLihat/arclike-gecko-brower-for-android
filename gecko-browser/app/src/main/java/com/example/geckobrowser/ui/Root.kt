@@ -208,21 +208,6 @@ fun BrowserApp(
         // The tab carousel and Settings sit on a blurred copy of the current
         // page. One capture when they open is enough; held through the close.
         var pageFrost by remember { mutableStateOf<ImageBitmap?>(null) }
-        LaunchedEffect(overlay) {
-            val pageLive = vm.activeTab?.let { !it.isHome && it.url.isNotBlank() } == true
-            if (frostOn && (overlay == Overlay.Tabs || overlay == Overlay.Settings ||
-                overlay == Overlay.Translate) && pageLive
-            ) {
-                // Only a real website can be sampled. On the new-tab page the
-                // window capture would include the panel itself, so keep the
-                // solid background there.
-                val window = appContext.findActivity()?.window
-                if (window != null) pageFrost = captureFrost(window, true, maxEdge = 360, radius = 6)
-            } else {
-                delay(420)
-                pageFrost = null
-            }
-        }
 
         // Pinch-in hides the chrome; it only applies on a live page at 100%
         // zoom with nothing layered over it. Leaving that state brings it back.
@@ -277,6 +262,28 @@ fun BrowserApp(
                 tabsAnim.animateTo(0f, spatialSpring(reduceMotion))
                 tabsVisible = false
                 vm.tabsScrubbing = false
+            }
+        }
+
+        // The tab stack and Settings sit on a blurred copy of the page. One
+        // capture when they open is enough; it is held until the tab stack has
+        // fully settled closed (not a fixed timer) so the backdrop never turns
+        // sharp mid-spring. A hand-scrub counts as open.
+        LaunchedEffect(overlay, tabsVisible, vm.tabsScrubbing) {
+            val tabsOn = overlay == Overlay.Tabs || tabsVisible || vm.tabsScrubbing
+            val wantsFrost = tabsOn || overlay == Overlay.Settings ||
+                overlay == Overlay.Translate
+            val pageLive = vm.activeTab?.let { !it.isHome && it.url.isNotBlank() } == true
+            if (frostOn && wantsFrost && pageLive) {
+                if (pageFrost == null) {
+                    val window = appContext.findActivity()?.window
+                    if (window != null) {
+                        pageFrost = captureFrost(window, true, maxEdge = 360, radius = 6)
+                    }
+                }
+            } else if (!tabsOn) {
+                delay(420)
+                pageFrost = null
             }
         }
 
@@ -712,22 +719,26 @@ private fun WebHost(
                             }
                             val vertical = pullDy > 0f &&
                                 pullDy > kotlin.math.abs(pullDx) * 1.5f
+                            // Damped: the pull, the icon turn and the haptic
+                            // cadence all stretch over a longer travel instead
+                            // of snapping through the 110dp threshold.
                             val progress = if (pullStartedAtTop && atTop.value && vertical) {
-                                (pullDy / pullThreshold).coerceIn(0f, 1f)
+                                (pullDy * 0.65f / pullThreshold).coerceIn(0f, 1f)
                             } else {
                                 0f
                             }
                             pullProgressState.value(progress)
-                            // Same stepped feedback as drag-to-cancel downloads:
-                            // one tick per quarter of the pull.
-                            val bucket = (progress * 4f).toInt().coerceIn(0, 4)
+                            // Same stepped feedback as drag-to-cancel downloads,
+                            // but six steps so consecutive ticks are further
+                            // apart (and feel longer).
+                            val bucket = (progress * 6f).toInt().coerceIn(0, 6)
                             if (bucket > pullBucket) pullHapticState.value()
                             pullBucket = bucket
                         }
                         event.actionMasked == MotionEvent.ACTION_UP && singleFinger -> {
                             val shouldRefresh = pullStartY >= 0f &&
                                 pullStartedAtTop && atTop.value &&
-                                pullDy > pullThreshold &&
+                                pullDy * 0.65f > pullThreshold &&
                                 pullDy > kotlin.math.abs(pullDx) * 1.5f
                             if (shouldRefresh) refreshState.value()
                             pullStartY = -1f; pullStartedAtTop = false; pullDx = 0f; pullDy = 0f
@@ -3377,7 +3388,10 @@ private fun BoxScope.NavPill(
             vm.navGesture(forward = false)
             if (vm.hapticFeedback) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
         } else {
+            // Nothing to go back to: the shake is the message, the tick is
+            // the acknowledgement.
             shake()
+            if (vm.hapticFeedback) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
         }
     }
     val forwardSwipe: () -> Unit = {
@@ -3386,6 +3400,7 @@ private fun BoxScope.NavPill(
             if (vm.hapticFeedback) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
         } else {
             shake()
+            if (vm.hapticFeedback) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
         }
     }
 
@@ -3412,10 +3427,10 @@ private fun BoxScope.NavPill(
             // The discrete swipe-up (if recognized) has already set the
             // overlay; otherwise settle the stack back down.
             val opened = vm.overlay == Overlay.Tabs
-            shakeScope.launch {
-                if (opened) {
-                    tabsProgress?.snapTo(1f)
-                } else {
+            // When the swipe commits, the overlay's LaunchedEffect springs
+            // tabsProgress from the scrubbed value to 1 - never a snap.
+            if (!opened) {
+                shakeScope.launch {
                     tabsProgress?.animateTo(0f, spatialSpring(reduceMotion))
                     vm.tabsScrubbing = false
                 }
@@ -3771,7 +3786,7 @@ private fun BoxScope.NavPill(
                                     size = 24.dp,
                                     strokeWidth = 2.2f,
                                     modifier = Modifier.graphicsLayer {
-                                        rotationZ = 180f * vm.pullRefresh
+                                        rotationZ = 270f * vm.pullRefresh
                                         alpha = 0.45f + 0.55f * vm.pullRefresh
                                     },
                                 )
@@ -3799,8 +3814,10 @@ private fun BoxScope.NavPill(
                             onSwipeUp = { vm.openMenu() },
                             // Swipe-down dismiss is only for Menu and Search.
                             onSwipeDown = if (menuMorph || searchMorph) ({ vm.closeOverlay() }) else null,
-                            onSwipeLeft = backSwipe,
-                            onSwipeRight = forwardSwipe,
+                            // Swipe right goes back, swipe left goes forward -
+                            // the page moves the way the finger does.
+                            onSwipeLeft = forwardSwipe,
+                            onSwipeRight = backSwipe,
                             strictHorizontal = true,
                             onDragDelta = onPillDrag,
                             onDragEnd = onPillDragEnd,
@@ -3834,8 +3851,10 @@ private fun BoxScope.NavPill(
                             onClick = { vm.toggleMenu() },
                             onSwipeUp = { vm.openMenu() },
                             onSwipeDown = { vm.closeOverlay() },
-                            onSwipeLeft = backSwipe,
-                            onSwipeRight = forwardSwipe,
+                            // Swipe right goes back, swipe left goes forward -
+                            // the page moves the way the finger does.
+                            onSwipeLeft = forwardSwipe,
+                            onSwipeRight = backSwipe,
                             strictHorizontal = true,
                             onDragDelta = onPillDrag,
                             onDragEnd = onPillDragEnd,

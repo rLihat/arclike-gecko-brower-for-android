@@ -1269,6 +1269,15 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     var suggestionsEnabled by mutableStateOf(true)
         private set
 
+    /** Experimental: stacked vertical tab preview instead of the horizontal fan. */
+    var verticalTabStack by mutableStateOf(prefs.getBoolean("vertical_tab_stack", false))
+        private set
+
+    fun updateVerticalTabStack(value: Boolean) {
+        verticalTabStack = value
+        prefs.edit().putBoolean("vertical_tab_stack", value).apply()
+    }
+
     var compactPill by mutableStateOf(false)
         private set
 

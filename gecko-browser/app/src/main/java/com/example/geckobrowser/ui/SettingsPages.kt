@@ -600,6 +600,18 @@ private fun LookAndFeelPage(vm: BrowserViewModel) {
                 onClick = { vm.toggleHapticFeedback() },
             )
         }
+        SectionLabel("Experimental")
+        SettingsGroup {
+            SettingsRow(
+                "Vertical tab stack",
+                icon = { Glyph(Ico.stretchVertical, c.text, size = 20.dp, strokeWidth = 1.9f) },
+                value = "Beta",
+                trailing = {
+                    ArcSwitch(vm.verticalTabStack) { vm.updateVerticalTabStack(it) }
+                },
+                onClick = { vm.updateVerticalTabStack(!vm.verticalTabStack) },
+            )
+        }
     }
 
     if (textSizeDialog) {
