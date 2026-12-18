@@ -222,15 +222,15 @@ release velocity. Drag down or tap the front card to go back.</p>
     cards.forEach((el, i) => {
       const depth = i + 1; // behind the page
       const appear = Math.max(0, Math.min(1, (pp - depth * 0.08) / 0.5));
-      const cs = CARD_SCALE - depth * 0.045;
-      // Behind cards sit slightly higher, so their top edges peek out.
-      el.style.transform =
-        `translate3d(${(PHONE_W - PHONE_W * cs) / 2}px, ${CARD_TOP - depth * 15}px, 0) scale(${cs})`;
+      const cs = CARD_SCALE - depth * 0.035;
+      // Horizontal fan: neighbours peek out on alternating sides.
+      const side = depth % 2 === 1 ? -1 : 1;
+      const dx = (PHONE_W - PHONE_W * cs) / 2 + side * depth * 20;
+      el.style.transform = `translate3d(${dx}px, ${CARD_TOP + depth * 6}px, 0) scale(${cs})`;
       el.style.opacity = String(appear * (1 - depth * 0.18));
     });
 
-    pill.style.transform = `translateY(${lerp(0, 26, pp)}px) scale(${lerp(1, 0.92, pp)})`;
-    pill.style.opacity = String(lerp(1, 0.35, pp));
+    // The pill never moves; it is the stable chrome while the cards fan.
     readout.textContent = `p = ${pp.toFixed(3)}\nv = ${v.toFixed(2)} /s\ntarget = ${target}`;
   }
 
