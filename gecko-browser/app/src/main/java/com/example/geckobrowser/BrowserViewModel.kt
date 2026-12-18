@@ -2099,14 +2099,20 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
                 session: GeckoSession,
                 uri: String,
             ): GeckoResult<GeckoSession>? {
-                val target = uri
+                // Gecko loads the popup URI into the returned session itself.
+                // Pre-loading it here (as addTab(url=...) does) throws away the
+                // popup's request context - its POST body and window.opener -
+                // which is exactly what OAuth logins (Google and friends) need.
+                // No URL is passed, so nothing is loaded twice.
                 val newId = addTab(
-                    url = target,
-                    makeActive = false,
-                    privateTab = openLinksInPrivate && !activeTabIsPrivate,
+                    makeActive = true,
+                    // A login popup belongs to the opener's container, not to
+                    // whatever the link-opening preference says.
+                    privateTab = activeTabIsPrivate,
                 )
-                val opened = tabsManager.session(newId) ?: return GeckoResult.fromValue(session)
-                return GeckoResult.fromValue(opened)
+                // Never hand back the opener session on failure: that would
+                // navigate the page the user is logging in from.
+                return tabsManager.session(newId)?.let { GeckoResult.fromValue(it) }
             }
 
             /**
@@ -2268,6 +2274,12 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         }
 
         session.contentDelegate = object : GeckoSession.ContentDelegate {
+            override fun onCloseRequest(session: GeckoSession) {
+                // OAuth popups close themselves with window.close() once they
+                // have handed the result back to the opener.
+                closeTab(id)
+            }
+
             override fun onTitleChange(session: GeckoSession, title: String?) {
                 if (title.isNullOrBlank()) return
                 val current = tabs.firstOrNull { it.id == id }
