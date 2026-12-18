@@ -297,6 +297,41 @@ fun TabSwitcher(
                         onBounds = { rect -> onCardBounds?.invoke(tab.id, rect) },
                     )
                 }
+                item(key = "new-tab-card") {
+                    Column(
+                        Modifier
+                            .width(cardWidth)
+                            .fillMaxHeight()
+                            .padding(vertical = 2.dp),
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(bottom = 10.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Glyph(Ico.plus, c.muted, size = 18.dp, strokeWidth = 2f)
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                "New tab",
+                                color = c.muted,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(c.menuCard)
+                                .border(1.dp, c.stroke, RoundedCornerShape(20.dp))
+                                .clickable { vm.openSearch() },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Glyph(Ico.plus, c.text, size = 38.dp, strokeWidth = 1.6f)
+                        }
+                    }
+                }
             }
         }
 
@@ -414,6 +449,11 @@ private fun TabCard(
         tween(220),
         label = "stackAlpha",
     )
+    val stackRotate by animateFloatAsState(
+        (stackDistance * -2f).coerceIn(-8f, 8f),
+        spatialSpring(reduceMotion),
+        label = "stackRotate",
+    )
     val stackShiftPx = with(density) { stackShift.toPx() }
     // Drag tracking for the two vertical card gestures: up dismisses, down
     // focuses the tab (the same result as a tap).
@@ -456,6 +496,7 @@ private fun TabCard(
                 scaleY = scale * focusScale * pressScale * stackScale
                 alpha = baseAlpha * stackAlpha * (1f - dismiss.value)
                 translationY = drag - lift * dismiss.value + focusYpx + stackShiftPx
+                rotationZ = stackRotate
             }
             .padding(vertical = 2.dp)
             .pointerInput(tab.id) {

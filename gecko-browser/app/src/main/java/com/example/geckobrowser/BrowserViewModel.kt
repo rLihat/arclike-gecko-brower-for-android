@@ -1275,6 +1275,9 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     /** 0..1 pull-to-refresh progress; drives the pill's rotating reload icon. */
     var pullRefresh by mutableFloatStateOf(0f)
 
+    /** True while the tab stack is being pulled up by hand. */
+    var tabsScrubbing by mutableStateOf(false)
+
     var zoom by mutableStateOf(100)
         private set
 

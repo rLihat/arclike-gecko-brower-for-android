@@ -270,10 +270,13 @@ fun BrowserApp(
         LaunchedEffect(overlay) {
             if (overlay == Overlay.Tabs) {
                 tabsVisible = true
+                // A hand-scrub has now been adopted by the overlay.
+                vm.tabsScrubbing = false
                 tabsAnim.animateTo(1f, spatialSpring(reduceMotion))
             } else if (tabsVisible) {
                 tabsAnim.animateTo(0f, spatialSpring(reduceMotion))
                 tabsVisible = false
+                vm.tabsScrubbing = false
             }
         }
 
@@ -360,7 +363,8 @@ fun BrowserApp(
             // The carousel grows out of the page when opened and flies back into
             // the pill's footprint on close. Scale/translate/alpha all read the
             // shared tabsProgress inside graphicsLayer (no per-frame recompose).
-            if (tabsVisible) {
+            // `tabsScrubbing` mounts it while a swipe-up is still in flight.
+            if (tabsVisible || vm.tabsScrubbing) {
                 TabSwitcher(
                     vm = vm,
                     frost = pageFrost,
@@ -484,6 +488,7 @@ fun BrowserApp(
                         immersive = immersive,
                         pageFrost = pageFrost,
                         sheetProgress = sheetProgress,
+                        tabsProgress = tabsAnim,
                         backScrub = backScrub,
                         backPop = backPop,
                         backTarget = backTarget,
@@ -573,6 +578,9 @@ private fun WebHost(
     // Live "page scrolled to the very top" from Gecko, NOT the screen edge.
     // Separate compositor slot so it doesn't clobber session.scrollDelegate.
     val atTop = remember { mutableStateOf(true) }
+    // Last time the page actually scrolled; a pull can only start from rest,
+    // never by hijacking a downward scroll that is already in flight.
+    val lastScrollAt = remember { java.util.concurrent.atomic.AtomicLong(0L) }
     DisposableEffect(session) {
         atTop.value = true
         val s = session
@@ -586,6 +594,7 @@ private fun WebHost(
                     update: GeckoSession.ScrollPositionUpdate,
                 ) {
                     atTop.value = update.scrollY <= 0f
+                    lastScrollAt.set(SystemClock.uptimeMillis())
                     previous?.onScrollChanged(session, update)
                 }
             }
@@ -675,7 +684,11 @@ private fun WebHost(
                         event.actionMasked == MotionEvent.ACTION_DOWN && singleFinger -> {
                             pullStartX = event.x
                             pullStartY = event.y
-                            pullStartedAtTop = atTop.value
+                            // Only from the top and only when the page is at
+                            // rest - an in-flight downward scroll must not turn
+                            // into a refresh.
+                            pullStartedAtTop = atTop.value &&
+                                SystemClock.uptimeMillis() - lastScrollAt.get() > 250L
                             pullDx = 0f; pullDy = 0f
                             pullBucket = 0
                             pullProgressState.value(0f)
@@ -688,6 +701,15 @@ private fun WebHost(
                         event.actionMasked == MotionEvent.ACTION_MOVE && pullStartY >= 0f && singleFinger -> {
                             pullDx = event.x - pullStartX
                             pullDy = event.y - pullStartY
+                            // The page left the top mid-gesture: this is a real
+                            // scroll, not a pull.
+                            if (!atTop.value) {
+                                pullStartY = -1f
+                                pullStartedAtTop = false
+                                pullDx = 0f; pullDy = 0f
+                                pullBucket = 0
+                                pullProgressState.value(0f)
+                            }
                             val vertical = pullDy > 0f &&
                                 pullDy > kotlin.math.abs(pullDx) * 1.5f
                             val progress = if (pullStartedAtTop && atTop.value && vertical) {
@@ -776,6 +798,8 @@ private fun ChromeOverlay(
     immersive: Boolean,
     pageFrost: ImageBitmap? = null,
     sheetProgress: Animatable<Float, AnimationVector1D>,
+    /** Shared tab-stack progress, so the pill can scrub it open by hand. */
+    tabsProgress: Animatable<Float, AnimationVector1D>? = null,
     backScrub: Animatable<Float, AnimationVector1D>? = null,
     backPop: Animatable<Float, AnimationVector1D>? = null,
     backTarget: BackTarget? = null,
@@ -1479,6 +1503,7 @@ private fun ChromeOverlay(
                 },
                 onBounds = { pillRect = it },
                 progress = sheetProgress,
+                tabsProgress = tabsProgress,
                 scrubEnabled = !open && overlay == Overlay.None,
                 onScrub = { target, value ->
                     if (target != null) scrubTarget = target
@@ -3283,6 +3308,8 @@ private fun BoxScope.NavPill(
     onBounds: (Rect) -> Unit,
     /** The single hoisted morph progress shared with the sheet. */
     progress: Animatable<Float, AnimationVector1D>,
+    /** Shared tab-stack progress, scrubbed by a swipe-up on the tab icon. */
+    tabsProgress: Animatable<Float, AnimationVector1D>? = null,
     /** Pill drag-up owns `p` only while no sheet is open. */
     scrubEnabled: Boolean = false,
     /** Reports the surface the drag would open plus the scrubbed p. */
@@ -3320,6 +3347,83 @@ private fun BoxScope.NavPill(
         )
     }
     val onPillDragEnd: () -> Unit = { nudgeTarget = Offset.Zero }
+
+    // iOS-style "no history" shake, the same shape as a wrong-password field.
+    val shakeX = remember { Animatable(0f) }
+    val shakeScope = rememberCoroutineScope()
+    val shakePx = with(density) { 10.dp.toPx() }
+    val shake: () -> Unit = {
+        if (!reduceMotion) {
+            shakeScope.launch {
+                shakeX.snapTo(0f)
+                shakeX.animateTo(
+                    0f,
+                    androidx.compose.animation.core.keyframes {
+                        durationMillis = 360
+                        shakePx at 60
+                        -shakePx at 120
+                        shakePx * 0.6f at 180
+                        -shakePx * 0.6f at 240
+                        shakePx * 0.3f at 300
+                        0f at 360
+                    },
+                )
+                shakeX.snapTo(0f)
+            }
+        }
+    }
+    val backSwipe: () -> Unit = {
+        if (tab?.canGoBack == true) {
+            vm.navGesture(forward = false)
+            if (vm.hapticFeedback) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        } else {
+            shake()
+        }
+    }
+    val forwardSwipe: () -> Unit = {
+        if (tab?.canGoForward == true) {
+            vm.navGesture(forward = true)
+            if (vm.hapticFeedback) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        } else {
+            shake()
+        }
+    }
+
+    // Swipe-up scrub: the finger drives the tab stack open, and letting go
+    // before the swipe threshold springs it shut again.
+    var tabPullDy by remember { mutableFloatStateOf(0f) }
+    var tabScrubActive by remember { mutableStateOf(false) }
+    val tabPullThreshold = with(density) { 170.dp.toPx() }
+    val onTabDrag: (Offset) -> Unit = { d ->
+        onPillDrag(d)
+        if (tabsProgress != null && vm.overlay == Overlay.None && vm.tabs.isNotEmpty()) {
+            tabPullDy = (tabPullDy + d.y).coerceAtMost(0f)
+            val pull = (-tabPullDy / tabPullThreshold).coerceIn(0f, 1f)
+            if (pull > 0.02f) {
+                tabScrubActive = true
+                vm.tabsScrubbing = true
+                shakeScope.launch { tabsProgress?.snapTo(pull) }
+            }
+        }
+    }
+    val onTabDragEnd: () -> Unit = {
+        onPillDragEnd()
+        if (tabScrubActive) {
+            // The discrete swipe-up (if recognized) has already set the
+            // overlay; otherwise settle the stack back down.
+            val opened = vm.overlay == Overlay.Tabs
+            shakeScope.launch {
+                if (opened) {
+                    tabsProgress?.snapTo(1f)
+                } else {
+                    tabsProgress?.animateTo(0f, spatialSpring(reduceMotion))
+                    vm.tabsScrubbing = false
+                }
+            }
+            tabScrubActive = false
+            tabPullDy = 0f
+        }
+    }
 
     // The one hoisted progress: taps, drags and back all write it. menuMorph /
     // searchMorph stay true while the sheet collapses, so the same p plays the
@@ -3415,7 +3519,7 @@ private fun BoxScope.NavPill(
                 .alpha(homeAlpha)
                 // Gesture lean: a few dp toward the swipe, spring back on end.
                 .graphicsLayer {
-                    translationX = nudgeX
+                    translationX = nudgeX + shakeX.value
                     translationY = nudgeY
                 }
                 .onGloballyPositioned { onBounds(it.boundsInWindow()) },
@@ -3577,8 +3681,8 @@ private fun BoxScope.NavPill(
                         PillButton(
                             onClick = { if (tabsOrEmpty) vm.openHistory() else vm.toggleTabs() },
                             onSwipeUp = { if (!tabsOrEmpty) vm.openTabs() },
-                            onDragDelta = onPillDrag,
-                            onDragEnd = onPillDragEnd,
+                            onDragDelta = onTabDrag,
+                            onDragEnd = onTabDragEnd,
                         ) {
                             val iconKey: Any = when {
                                 tabsOrEmpty -> "clock"
@@ -3695,8 +3799,8 @@ private fun BoxScope.NavPill(
                             onSwipeUp = { vm.openMenu() },
                             // Swipe-down dismiss is only for Menu and Search.
                             onSwipeDown = if (menuMorph || searchMorph) ({ vm.closeOverlay() }) else null,
-                            onSwipeLeft = { vm.navGesture(forward = false); if (vm.hapticFeedback) haptics.performHapticFeedback(HapticFeedbackType.LongPress) },
-                            onSwipeRight = { vm.navGesture(forward = true); if (vm.hapticFeedback) haptics.performHapticFeedback(HapticFeedbackType.LongPress) },
+                            onSwipeLeft = backSwipe,
+                            onSwipeRight = forwardSwipe,
                             strictHorizontal = true,
                             onDragDelta = onPillDrag,
                             onDragEnd = onPillDragEnd,
@@ -3730,8 +3834,8 @@ private fun BoxScope.NavPill(
                             onClick = { vm.toggleMenu() },
                             onSwipeUp = { vm.openMenu() },
                             onSwipeDown = { vm.closeOverlay() },
-                            onSwipeLeft = { vm.navGesture(forward = false); if (vm.hapticFeedback) haptics.performHapticFeedback(HapticFeedbackType.LongPress) },
-                            onSwipeRight = { vm.navGesture(forward = true); if (vm.hapticFeedback) haptics.performHapticFeedback(HapticFeedbackType.LongPress) },
+                            onSwipeLeft = backSwipe,
+                            onSwipeRight = forwardSwipe,
                             strictHorizontal = true,
                             onDragDelta = onPillDrag,
                             onDragEnd = onPillDragEnd,
