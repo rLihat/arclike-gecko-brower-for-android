@@ -596,6 +596,10 @@ fun PillButton(
     onSwipeLeft: (() -> Unit)? = null,
     onSwipeRight: (() -> Unit)? = null,
     strictHorizontal: Boolean = false,
+    /** Live drag delta, so the surrounding chrome can lean with the gesture. */
+    onDragDelta: ((androidx.compose.ui.geometry.Offset) -> Unit)? = null,
+    /** The gesture ended (release or cancel). */
+    onDragEnd: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     val c = LocalArc.current
@@ -639,6 +643,7 @@ fun PillButton(
                             val move = change.position - change.previousPosition
                             dx += move.x
                             dy += move.y
+                            onDragDelta?.invoke(move)
                             val barelyMoved = abs(dx) <= thresholdF && abs(dy) <= thresholdF
                             val longPressMs = ViewConfiguration.getLongPressTimeout().toLong()
                             if (!longFired && SystemClock.uptimeMillis() - down.uptimeMillis >= longPressMs && barelyMoved) {
@@ -667,6 +672,7 @@ fun PillButton(
                         }
                     } finally {
                         pressed = false
+                        onDragEnd?.invoke()
                     }
                 }
             },

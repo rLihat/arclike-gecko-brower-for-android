@@ -1272,6 +1272,9 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     var compactPill by mutableStateOf(false)
         private set
 
+    /** 0..1 pull-to-refresh progress; drives the pill's rotating reload icon. */
+    var pullRefresh by mutableFloatStateOf(0f)
+
     var zoom by mutableStateOf(100)
         private set
 

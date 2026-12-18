@@ -1,12 +1,16 @@
 ﻿package com.example.geckobrowser.ui
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.ui.zIndex
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -25,6 +29,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -34,6 +39,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
@@ -86,6 +93,8 @@ fun TabSwitcher(
     modifier: Modifier = Modifier,
     /** Blurred snapshot of the live page, captured when the carousel opens. */
     frost: ImageBitmap? = null,
+    /** Reports each card's preview bounds for the page-to-card hero. */
+    onCardBounds: ((Long, androidx.compose.ui.geometry.Rect) -> Unit)? = null,
 ) {
     val c = LocalArc.current
     val reduceMotion = rememberReduceMotion()
@@ -94,6 +103,17 @@ fun TabSwitcher(
     val state = rememberLazyListState()
     val gridState = rememberLazyGridState()
     val activeIndex = tabs.indexOfFirst { it.id == vm.activeId }.coerceAtLeast(0)
+    // Which carousel card is nearest the viewport centre; the stack fans out
+    // from it while you scroll.
+    val centerIndex by remember {
+        androidx.compose.runtime.derivedStateOf {
+            val info = state.layoutInfo
+            val center = (info.viewportStartOffset + info.viewportEndOffset) / 2
+            info.visibleItemsInfo.minByOrNull {
+                kotlin.math.abs(it.offset + it.size / 2 - center)
+            }?.index ?: activeIndex
+        }
+    }
     var grid by remember { mutableStateOf(false) }
     var selecting by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf(emptySet<Long>()) }
@@ -248,13 +268,15 @@ fun TabSwitcher(
                     top = 26.dp,
                     bottom = 76.dp,
                 ),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                // Cards overlap into a stack; the focused one sits on top.
+                horizontalArrangement = Arrangement.spacedBy((-40).dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                items(tabs, key = { it.id }) { tab ->
+                itemsIndexed(tabs, key = { _, tab -> tab.id }) { index, tab ->
                     TabCard(
                         vm = vm,
                         tab = tab, active = tab.id == vm.activeId, width = cardWidth,
+                        stackDistance = kotlin.math.abs(index - centerIndex),
                         grid = false, selecting = selecting, selected = tab.id in selected,
                         focusProgress = if (tab.id == vm.activeId && animKey > 0) {
                             focusAnim.value
@@ -272,6 +294,7 @@ fun TabSwitcher(
                             selected = if (tab.id in selected) selected - tab.id else selected + tab.id
                         },
                         onSwipeStart = {},
+                        onBounds = { rect -> onCardBounds?.invoke(tab.id, rect) },
                     )
                 }
             }
@@ -339,6 +362,10 @@ private fun TabCard(
     selected: Boolean = false,
     /** 0..1 progress of the focused card's resize + slide-down on view change. */
     focusProgress: Float = 1f,
+    /** How many cards away from the centre of the carousel stack. */
+    stackDistance: Int = 0,
+    /** Window bounds of the preview area, for the page-to-card hero. */
+    onBounds: ((androidx.compose.ui.geometry.Rect) -> Unit)? = null,
     onSelect: () -> Unit,
     onClose: () -> Unit,
     onToggleSelect: () -> Unit,
@@ -351,12 +378,43 @@ private fun TabCard(
     val scope = rememberCoroutineScope()
     val tabPrivate = vm.isPrivateTab(tab.id)
     var longPressed by remember { mutableStateOf(false) }
+    // Press feedback: the card gives a little under the finger.
+    val pressSource = remember { MutableInteractionSource() }
+    val pressed by pressSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        if (pressed) 0.97f else 1f,
+        fastSpring(reduceMotion),
+        label = "cardPress",
+    )
     val scale by animateFloatAsState(
         if (active) 1f else 0.93f,
         fastSpring(reduceMotion),
         label = "cardScale",
     )
     val baseAlpha by animateFloatAsState(if (active) 1f else 0.68f, tween(220), label = "cardAlpha")
+    // Stack fan: neighbours shrink, drop and fade behind the focused card.
+    val stackScale by animateFloatAsState(
+        (1f - 0.06f * stackDistance).coerceAtLeast(0.8f),
+        spatialSpring(reduceMotion),
+        label = "stackScale",
+    )
+    val stackShift by animateDpAsState(
+        (stackDistance * 14).dp,
+        spatialSpec(
+            reduceMotion,
+            androidx.compose.animation.core.spring(
+                dampingRatio = Motion.SPATIAL_DAMPING,
+                stiffness = Motion.SPATIAL_STIFFNESS,
+            ),
+        ),
+        label = "stackShift",
+    )
+    val stackAlpha by animateFloatAsState(
+        (1f - 0.12f * stackDistance).coerceAtLeast(0.45f),
+        tween(220),
+        label = "stackAlpha",
+    )
+    val stackShiftPx = with(density) { stackShift.toPx() }
     // Drag tracking for the two vertical card gestures: up dismisses, down
     // focuses the tab (the same result as a tap).
     var drag by remember { mutableFloatStateOf(0f) }
@@ -392,11 +450,12 @@ private fun TabCard(
                     onToggleSelect()
                 })
             }
+            .zIndex((20 - stackDistance).toFloat())
             .graphicsLayer {
-                scaleX = scale * focusScale
-                scaleY = scale * focusScale
-                alpha = baseAlpha * (1f - dismiss.value)
-                translationY = drag - lift * dismiss.value + focusYpx
+                scaleX = scale * focusScale * pressScale * stackScale
+                scaleY = scale * focusScale * pressScale * stackScale
+                alpha = baseAlpha * stackAlpha * (1f - dismiss.value)
+                translationY = drag - lift * dismiss.value + focusYpx + stackShiftPx
             }
             .padding(vertical = 2.dp)
             .pointerInput(tab.id) {
@@ -427,7 +486,10 @@ private fun TabCard(
                     onDragCancel = { drag = 0f },
                 )
             }
-            .clickable { if (longPressed) longPressed = false else onSelect() },
+            .clickable(
+                interactionSource = pressSource,
+                indication = LocalIndication.current,
+            ) { if (longPressed) longPressed = false else onSelect() },
     ) {
         Row(
             Modifier.fillMaxWidth().padding(bottom = 10.dp),
@@ -454,6 +516,7 @@ private fun TabCard(
             Modifier
                 .fillMaxWidth()
                 .weight(1f)
+                .onGloballyPositioned { onBounds?.invoke(it.boundsInRoot()) }
                 .clip(RoundedCornerShape(20.dp))
                 .background(if (tab.isHome) (if (c.dark) Color.Black else c.siteBg) else Color.White)
                 .border(

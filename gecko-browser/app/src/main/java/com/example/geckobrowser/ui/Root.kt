@@ -3,8 +3,16 @@ package com.example.geckobrowser.ui
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.LinearEasing
@@ -256,6 +264,9 @@ fun BrowserApp(
         // reduced motion snaps to the same targets.
         var tabsVisible by remember { mutableStateOf(false) }
         val tabsAnim = tabsProgress ?: remember { Animatable(0f) }
+        // Preview-area bounds per tab, so the page snapshot can spring from
+        // full screen into its card (and back out of the picked one).
+        val cardBounds = remember { androidx.compose.runtime.mutableStateMapOf<Long, Rect>() }
         LaunchedEffect(overlay) {
             if (overlay == Overlay.Tabs) {
                 tabsVisible = true
@@ -317,6 +328,12 @@ fun BrowserApp(
                     onTap = { x, y -> vm.recordPageTap(x, y) },
                     onViewReady = { vm.onGeckoViewReady(it) },
                     onRefresh = { vm.reload() },
+                    onPullProgress = { vm.pullRefresh = it },
+                    onPullHaptic = {
+                        if (vm.hapticFeedback) {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        }
+                    },
                 )
                 if (tab == null || tab.isHome) {
                     Box(
@@ -347,6 +364,7 @@ fun BrowserApp(
                 TabSwitcher(
                     vm = vm,
                     frost = pageFrost,
+                    onCardBounds = { id, rect -> cardBounds[id] = rect },
                     modifier = Modifier.graphicsLayer {
                         val p = tabsAnim.value
                         scaleX = surfaceScale(p)
@@ -356,6 +374,46 @@ fun BrowserApp(
                         transformOrigin = TransformOrigin(0.5f, 1f)
                     },
                 )
+
+                // Hero: the page snapshot springs from full screen into its
+                // card preview (and back out of the picked tab on close).
+                // Non-active tabs keep their captured thumbnails.
+                val heroThumb = vm.activeTab?.thumbnail
+                val heroImage = remember(heroThumb) { heroThumb?.asImageBitmap() }
+                if (heroImage != null) {
+                    Image(
+                        bitmap = heroImage,
+                        contentDescription = null,
+                        contentScale = ContentScale.FillBounds,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                val p = tabsAnim.value.coerceIn(0f, 1f)
+                                val end = cardBounds[vm.activeId]
+                                if (end == null || end.width <= 0f || end.height <= 0f) {
+                                    alpha = 0f
+                                    return@graphicsLayer
+                                }
+                                // Cover the target so the landing matches the
+                                // card's ContentScale.Crop preview.
+                                val cover = maxOf(
+                                    end.width / size.width,
+                                    end.height / size.height,
+                                )
+                                val s = 1f + (cover - 1f) * p
+                                scaleX = s
+                                scaleY = s
+                                transformOrigin = TransformOrigin(0f, 0f)
+                                translationX = p * (end.center.x - size.width * cover / 2f)
+                                translationY = p * (end.center.y - size.height * cover / 2f)
+                                // Once settled the card's own preview takes
+                                // over, so scrolls don't drag a ghost with them.
+                                alpha = if (p >= 0.999f) 0f else 1f
+                                clip = true
+                                shape = RoundedCornerShape(20.dp * p)
+                            },
+                    )
+                }
             }
 
             val immAppear = remember { Animatable(0f) }
@@ -499,6 +557,8 @@ private fun WebHost(
     onTap: (Float, Float) -> Unit,
     onViewReady: (GeckoView) -> Unit,
     onRefresh: () -> Unit,
+    onPullProgress: (Float) -> Unit = {},
+    onPullHaptic: () -> Unit = {},
 ) {
     // The factory lambda only runs once, so read live values through state.
     val zoomState = rememberUpdatedState(zoom)
@@ -507,6 +567,8 @@ private fun WebHost(
     val pinchState = rememberUpdatedState(onPinchIn)
     val readyState = rememberUpdatedState(onViewReady)
     val refreshState = rememberUpdatedState(onRefresh)
+    val pullProgressState = rememberUpdatedState(onPullProgress)
+    val pullHapticState = rememberUpdatedState(onPullHaptic)
 
     // Live "page scrolled to the very top" from Gecko, NOT the screen edge.
     // Separate compositor slot so it doesn't clobber session.scrollDelegate.
@@ -585,6 +647,7 @@ private fun WebHost(
                 var pullStartedAtTop = false
                 var pullDx = 0f
                 var pullDy = 0f
+                var pullBucket = 0
                 setOnTouchListener { view, event ->
                     scaleDetector.onTouchEvent(event)
                     // A one-finger pan means the page is still moving; don't let a
@@ -614,13 +677,30 @@ private fun WebHost(
                             pullStartY = event.y
                             pullStartedAtTop = atTop.value
                             pullDx = 0f; pullDy = 0f
+                            pullBucket = 0
+                            pullProgressState.value(0f)
                         }
                         event.actionMasked == MotionEvent.ACTION_POINTER_DOWN -> {
                             pullStartY = -1f; pullStartedAtTop = false; pullDx = 0f; pullDy = 0f
+                            pullBucket = 0
+                            pullProgressState.value(0f)
                         }
                         event.actionMasked == MotionEvent.ACTION_MOVE && pullStartY >= 0f && singleFinger -> {
                             pullDx = event.x - pullStartX
                             pullDy = event.y - pullStartY
+                            val vertical = pullDy > 0f &&
+                                pullDy > kotlin.math.abs(pullDx) * 1.5f
+                            val progress = if (pullStartedAtTop && atTop.value && vertical) {
+                                (pullDy / pullThreshold).coerceIn(0f, 1f)
+                            } else {
+                                0f
+                            }
+                            pullProgressState.value(progress)
+                            // Same stepped feedback as drag-to-cancel downloads:
+                            // one tick per quarter of the pull.
+                            val bucket = (progress * 4f).toInt().coerceIn(0, 4)
+                            if (bucket > pullBucket) pullHapticState.value()
+                            pullBucket = bucket
                         }
                         event.actionMasked == MotionEvent.ACTION_UP && singleFinger -> {
                             val shouldRefresh = pullStartY >= 0f &&
@@ -629,9 +709,13 @@ private fun WebHost(
                                 pullDy > kotlin.math.abs(pullDx) * 1.5f
                             if (shouldRefresh) refreshState.value()
                             pullStartY = -1f; pullStartedAtTop = false; pullDx = 0f; pullDy = 0f
+                            pullBucket = 0
+                            pullProgressState.value(0f)
                         }
                         event.actionMasked == MotionEvent.ACTION_CANCEL -> {
                             pullStartY = -1f; pullStartedAtTop = false; pullDx = 0f; pullDy = 0f
+                            pullBucket = 0
+                            pullProgressState.value(0f)
                         }
                     }
                     false
@@ -3215,6 +3299,28 @@ private fun BoxScope.NavPill(
     val compact = vm.compactPill && !menuMorph && !searchMorph
     val privatePurple = Color(0xFF9059FF)
 
+    // The capsule leans a few dp toward the gesture and springs back, so the
+    // navbar feels like it is being pulled rather than just read.
+    var nudgeTarget by remember { mutableStateOf(Offset.Zero) }
+    val nudgeX by animateFloatAsState(
+        nudgeTarget.x,
+        spatialSpring(reduceMotion),
+        label = "pillNudgeX",
+    )
+    val nudgeY by animateFloatAsState(
+        nudgeTarget.y,
+        spatialSpring(reduceMotion),
+        label = "pillNudgeY",
+    )
+    val maxNudge = with(density) { 7.dp.toPx() }
+    val onPillDrag: (Offset) -> Unit = { d ->
+        nudgeTarget = Offset(
+            (nudgeTarget.x + d.x * 0.12f).coerceIn(-maxNudge, maxNudge),
+            (nudgeTarget.y + d.y * 0.12f).coerceIn(-maxNudge, maxNudge),
+        )
+    }
+    val onPillDragEnd: () -> Unit = { nudgeTarget = Offset.Zero }
+
     // The one hoisted progress: taps, drags and back all write it. menuMorph /
     // searchMorph stay true while the sheet collapses, so the same p plays the
     // close as well as the open.
@@ -3307,6 +3413,11 @@ private fun BoxScope.NavPill(
                 .width(w)
                 .height(h)
                 .alpha(homeAlpha)
+                // Gesture lean: a few dp toward the swipe, spring back on end.
+                .graphicsLayer {
+                    translationX = nudgeX
+                    translationY = nudgeY
+                }
                 .onGloballyPositioned { onBounds(it.boundsInWindow()) },
         ) {
         // MorphWaveLoader is 48dp, white, centered on the outer (unclipped) pill
@@ -3466,19 +3577,64 @@ private fun BoxScope.NavPill(
                         PillButton(
                             onClick = { if (tabsOrEmpty) vm.openHistory() else vm.toggleTabs() },
                             onSwipeUp = { if (!tabsOrEmpty) vm.openTabs() },
+                            onDragDelta = onPillDrag,
+                            onDragEnd = onPillDragEnd,
                         ) {
-                            if (tabsOrEmpty) {
-                                Glyph(Ico.clock, c.text, size = 21.dp, strokeWidth = 2.1f)
-                            } else {
-                                val t = tab
-                                if (t == null || t.isHome || t.url.isBlank()) {
-                                    Glyph(Ico.tabs, c.iconInk, size = 21.dp, strokeWidth = 2.1f)
-                                } else {
-                                    SiteFavicon(
-                                        host = BrowserViewModel.hostOf(t.url),
-                                        letter = hostLetter(t),
-                                        size = 24.dp,
-                                    )
+                            val iconKey: Any = when {
+                                tabsOrEmpty -> "clock"
+                                tab == null || tab.isHome || tab.url.isBlank() -> "tabs"
+                                else -> tab.id
+                            }
+                            // Tab switch: the outgoing icon slides off behind
+                            // while the incoming one slides in, like the Google
+                            // account switcher.
+                            AnimatedContent(
+                                targetState = iconKey,
+                                transitionSpec = {
+                                    val slide: androidx.compose.animation.core.FiniteAnimationSpec<androidx.compose.ui.unit.IntOffset> =
+                                        if (reduceMotion) {
+                                            androidx.compose.animation.core.snap()
+                                        } else {
+                                            androidx.compose.animation.core.spring(
+                                                dampingRatio = Motion.SPATIAL_DAMPING,
+                                                stiffness = Motion.SPATIAL_STIFFNESS,
+                                            )
+                                        }
+                                    val scaleSpec: androidx.compose.animation.core.FiniteAnimationSpec<Float> =
+                                        if (reduceMotion) {
+                                            androidx.compose.animation.core.snap()
+                                        } else {
+                                            androidx.compose.animation.core.spring(
+                                                dampingRatio = Motion.SPATIAL_DAMPING,
+                                                stiffness = Motion.SPATIAL_STIFFNESS,
+                                            )
+                                        }
+                                    val fade: androidx.compose.animation.core.FiniteAnimationSpec<Float> =
+                                        if (reduceMotion) {
+                                            androidx.compose.animation.core.snap()
+                                        } else {
+                                            tween(150)
+                                        }
+                                    (slideInHorizontally(animationSpec = slide) { it / 3 } +
+                                        fadeIn(animationSpec = fade) +
+                                        scaleIn(initialScale = 0.7f, animationSpec = scaleSpec)) togetherWith
+                                        (slideOutHorizontally(animationSpec = slide) { -it / 3 } +
+                                            fadeOut(animationSpec = fade) +
+                                            scaleOut(targetScale = 0.7f, animationSpec = scaleSpec))
+                                },
+                                label = "pillTabIcon",
+                            ) { key ->
+                                when (key) {
+                                    "clock" -> Glyph(Ico.clock, c.text, size = 21.dp, strokeWidth = 2.1f)
+                                    "tabs" -> Glyph(Ico.tabs, c.iconInk, size = 21.dp, strokeWidth = 2.1f)
+                                    else -> {
+                                        val t = tab
+                                        SiteFavicon(
+                                            host = BrowserViewModel.hostOf(t?.url.orEmpty()),
+                                            letter = if (t == null) "A" else hostLetter(t),
+                                            size = 24.dp,
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -3493,8 +3649,29 @@ private fun BoxScope.NavPill(
                             onSwipeDown = if (menuMorph || searchMorph) ({ vm.closeOverlay() }) else null,
                             onSwipeLeft = { if (vm.tabs.size > 1) { vm.switchTab(1); if (vm.hapticFeedback) haptics.performHapticFeedback(HapticFeedbackType.LongPress) } },
                             onSwipeRight = { if (vm.tabs.size > 1) { vm.switchTab(-1); if (vm.hapticFeedback) haptics.performHapticFeedback(HapticFeedbackType.LongPress) } },
+                            onDragDelta = onPillDrag,
+                            onDragEnd = onPillDragEnd,
                         ) {
-                            if (vm.pipLoading) {
+                            // Boolean gate: the rotation itself is read in the
+                            // draw phase, so the pill doesn't recompose per
+                            // frame of the pull.
+                            val pulling by remember {
+                                androidx.compose.runtime.derivedStateOf { vm.pullRefresh > 0f }
+                            }
+                            if (pulling) {
+                                // Pull-to-refresh: the plus becomes a reload
+                                // icon that turns with the pull.
+                                Glyph(
+                                    Ico.refresh,
+                                    c.text,
+                                    size = 24.dp,
+                                    strokeWidth = 2.2f,
+                                    modifier = Modifier.graphicsLayer {
+                                        rotationZ = 180f * vm.pullRefresh
+                                        alpha = 0.45f + 0.55f * vm.pullRefresh
+                                    },
+                                )
+                            } else if (vm.pipLoading) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                                     repeat(3) { index ->
                                         val phase = ((System.currentTimeMillis() / 300f + index * 0.33f) % 1f)
@@ -3521,6 +3698,8 @@ private fun BoxScope.NavPill(
                             onSwipeLeft = { vm.navGesture(forward = false); if (vm.hapticFeedback) haptics.performHapticFeedback(HapticFeedbackType.LongPress) },
                             onSwipeRight = { vm.navGesture(forward = true); if (vm.hapticFeedback) haptics.performHapticFeedback(HapticFeedbackType.LongPress) },
                             strictHorizontal = true,
+                            onDragDelta = onPillDrag,
+                            onDragEnd = onPillDragEnd,
                         ) {
                             Glyph(Ico.chevronUp, c.text, size = 24.dp, strokeWidth = 2.2f)
                         }
@@ -3535,8 +3714,16 @@ private fun BoxScope.NavPill(
                         horizontalArrangement = Arrangement.SpaceEvenly,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        PillButton(onClick = { vm.openExtensionMenu() }) { Glyph(Ico.puzzle, c.text, size = 24.dp, strokeWidth = 1.9f) }
-                        PillButton(onClick = { vm.openSettings() }) {
+                        PillButton(
+                            onClick = { vm.openExtensionMenu() },
+                            onDragDelta = onPillDrag,
+                            onDragEnd = onPillDragEnd,
+                        ) { Glyph(Ico.puzzle, c.text, size = 24.dp, strokeWidth = 1.9f) }
+                        PillButton(
+                            onClick = { vm.openSettings() },
+                            onDragDelta = onPillDrag,
+                            onDragEnd = onPillDragEnd,
+                        ) {
                             Glyph(Ico.cog, c.text, size = 24.dp, strokeWidth = 1.9f)
                         }
                         PillButton(
@@ -3546,6 +3733,8 @@ private fun BoxScope.NavPill(
                             onSwipeLeft = { vm.navGesture(forward = false); if (vm.hapticFeedback) haptics.performHapticFeedback(HapticFeedbackType.LongPress) },
                             onSwipeRight = { vm.navGesture(forward = true); if (vm.hapticFeedback) haptics.performHapticFeedback(HapticFeedbackType.LongPress) },
                             strictHorizontal = true,
+                            onDragDelta = onPillDrag,
+                            onDragEnd = onPillDragEnd,
                         ) {
                             Glyph(Ico.chevronUp, c.text, size = 24.dp, strokeWidth = 2.2f,
                                 modifier = Modifier.graphicsLayer { rotationZ = chevronAngle(progress.value) })

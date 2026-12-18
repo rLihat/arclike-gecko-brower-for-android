@@ -30,6 +30,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
@@ -179,6 +180,9 @@ fun SearchSheet(
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     var engineMenu by remember { mutableStateOf(false) }
+    // Clearing dissolves the text out and back in instead of blinking it.
+    val clearAlpha = remember { Animatable(1f) }
+    val clearScope = rememberCoroutineScope()
     LaunchedEffect(Unit) {
         // Quickly opening/closing Search can dispose the field before layout;
         // focus is a convenience, never a crash.
@@ -293,7 +297,17 @@ fun SearchSheet(
                     SiteFavicon(engine.host, engine.name, 26.dp)
                 }
             }
-            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+            Box(
+                Modifier
+                    .weight(1f)
+                    .graphicsLayer {
+                        alpha = clearAlpha.value
+                        val s = 0.98f + 0.02f * clearAlpha.value
+                        scaleX = s
+                        scaleY = s
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
                 BasicTextField(
                     value = field,
                     onValueChange = { applyEdit(it) },
@@ -364,15 +378,21 @@ fun SearchSheet(
                         Box(
                             Modifier
                                 .size(32.dp)
+                                .graphicsLayer { alpha = clearAlpha.value }
                                 .clip(CircleShape)
                                 .clickable(
                                     interactionSource = remember { MutableInteractionSource() },
                                     indication = null,
                                 ) {
-                                    applyEdit(TextFieldValue(""))
-                                    // Clearing is not a focus change; keep the
-                                    // keyboard up even if the tap stole focus.
-                                    runCatching { focus.requestFocus() }
+                                    clearScope.launch {
+                                        // Dissolve the text out, clear, fade back.
+                                        clearAlpha.animateTo(0f, fadeTween(110))
+                                        applyEdit(TextFieldValue(""))
+                                        // Clearing is not a focus change; keep
+                                        // the keyboard up if the tap stole focus.
+                                        runCatching { focus.requestFocus() }
+                                        clearAlpha.animateTo(1f, fadeTween(110))
+                                    }
                                 },
                             contentAlignment = Alignment.Center,
                         ) {
