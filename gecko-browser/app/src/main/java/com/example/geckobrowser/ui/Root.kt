@@ -710,6 +710,7 @@ private fun ChromeOverlay(
         val reduceMotion = rememberReduceMotion()
         // Edge-to-edge means the IME overlays us; lift the search sheet above it.
         val imeDp = with(density) { WindowInsets.ime.getBottom(this).toDp() }
+        val keyboardOpen = imeDp > 0.dp
         val overlay = vm.overlay
         val open = overlay in sheetOverlays
 
@@ -762,10 +763,13 @@ private fun ChromeOverlay(
         val endTopRadius = remember {
             Animatable(if (sheetFullHeight) 0f else 30f).apply { updateBounds(lowerBound = 0f) }
         }
-        LaunchedEffect(sheetFullHeight, screenH, activeSheet, searchContentH) {
+        LaunchedEffect(sheetFullHeight, screenH, activeSheet, searchContentH, keyboardOpen) {
             val targetH = when {
                 sheetFullHeight -> screenH.value
-                activeSheet == Overlay.Search && searchContentH > 0f ->
+                // Only while typing: hug the content so no dead band sits above
+                // the keyboard. With the keyboard closed, Search keeps the same
+                // 47% height as Menu.
+                activeSheet == Overlay.Search && keyboardOpen && searchContentH > 0f ->
                     searchContentH.coerceIn(120f, screenH.value * 0.47f)
                 else -> screenH.value * 0.47f
             }
