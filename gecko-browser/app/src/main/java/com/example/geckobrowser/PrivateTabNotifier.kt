@@ -48,7 +48,9 @@ object PrivateTabNotifier {
             context, 2, Intent(ACTION_DISMISS).setPackage(context.packageName), flags,
         )
         val notification = NotificationCompat.Builder(context, CHANNEL)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            // Small icons are a tinted silhouette; the launcher bitmap has a
+            // black field, so use the monochrome vector instead.
+            .setSmallIcon(R.drawable.ic_launcher_monochrome)
             .setContentTitle("Private tabs open")
             .setContentText(
                 if (count == 1) "1 private tab is open" else "$count private tabs are open",

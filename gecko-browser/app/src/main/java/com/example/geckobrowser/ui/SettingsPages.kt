@@ -1465,7 +1465,11 @@ private fun AboutPage(vm: BrowserViewModel, onBack: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Spacer(Modifier.height(22.dp))
-        HorizenMark(progress = 1f, modifier = Modifier.size(120.dp), tint = c.text)
+        HorizenMark(
+            progress = 1f,
+            modifier = Modifier.size(120.dp),
+            tint = if (c.dark) null else c.text,
+        )
         Spacer(Modifier.height(16.dp))
         Text("horiZen", color = c.text, fontSize = 30.sp, fontWeight = FontWeight.Bold)
         Text("horiZen for Android", color = c.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))

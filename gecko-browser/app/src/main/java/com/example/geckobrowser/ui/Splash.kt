@@ -6,6 +6,7 @@ import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,20 +38,19 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.geckobrowser.BackTarget
 import com.example.geckobrowser.BrowserViewModel
+import com.example.geckobrowser.R
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.min
 import kotlin.math.sin
-
-/** horiZen night field; deliberately independent of the light/dark chrome. */
-val HorizenNight = Color(0xFF160C42)
 
 /** Ring radii and stroke on the 512-unit logo stage, outermost first. */
 private val ringRadii = floatArrayOf(176f, 112f, 48f)
@@ -94,8 +94,25 @@ private val wordmarkGradient = Brush.linearGradient(
 fun HorizenMark(
     progress: Float,
     modifier: Modifier = Modifier,
-    tint: Color = Color.White,
+    /** Null draws the exact logo; a colour draws the tinted vector mark. */
+    tint: Color? = null,
 ) {
+    val p0 = progress.coerceIn(0f, 1f)
+    if (tint == null) {
+        // Exact artwork. Entrance is 0.97 -> 1 with opacity, never scale 0.
+        Image(
+            painter = painterResource(R.drawable.logo_zen),
+            contentDescription = null,
+            modifier = modifier.graphicsLayer {
+                val s = 0.97f + 0.03f * p0
+                scaleX = s
+                scaleY = s
+                alpha = p0
+            },
+        )
+        return
+    }
+    val ink = tint
     Canvas(modifier) {
         val unit = min(size.width, size.height) / 512f
         val cx = size.width / 2f
@@ -110,7 +127,7 @@ fun HorizenMark(
             val eased = 1f - (1f - local) * (1f - local)
             val r = radius * unit * (0.52f + 0.48f * eased)
             drawArc(
-                color = tint.copy(alpha = 0.35f + 0.65f * eased),
+                color = ink.copy(alpha = 0.35f + 0.65f * eased),
                 startAngle = 180f,
                 sweepAngle = 180f,
                 useCenter = false,
@@ -124,7 +141,7 @@ fun HorizenMark(
         val glint = ((p - 0.18f) / 0.42f).coerceIn(0f, 1f)
         if (glint > 0f) {
             drawLine(
-                color = tint.copy(alpha = 0.9f * glint),
+                color = ink.copy(alpha = 0.9f * glint),
                 start = Offset(cx - 192f * unit * glint, cy),
                 end = Offset(cx + 192f * unit * glint, cy),
                 strokeWidth = 3f * unit,
@@ -169,8 +186,8 @@ fun HorizenMark(
                 drawArc(
                     brush = Brush.verticalGradient(
                         colors = listOf(
-                            tint.copy(alpha = 0.92f * reflect),
-                            tint.copy(alpha = 0.22f * reflect),
+                            ink.copy(alpha = 0.92f * reflect),
+                            ink.copy(alpha = 0.22f * reflect),
                         ),
                         startY = cy,
                         endY = cy + 200f * unit,
@@ -198,7 +215,9 @@ fun HorizenSplash(progress: Float, modifier: Modifier = Modifier) {
     Box(
         modifier
             .fillMaxSize()
-            .background(HorizenNight),
+            // The logo carries its own black field; matching it keeps the
+            // splash seamless from the system splash to the Compose one.
+            .background(Color.Black),
         contentAlignment = Alignment.Center,
     ) {
         Column(
@@ -283,7 +302,7 @@ fun BrowserRoot(
     Box(
         Modifier
             .fillMaxSize()
-            .background(HorizenNight),
+            .background(Color.Black),
     ) {
         Box(
             Modifier

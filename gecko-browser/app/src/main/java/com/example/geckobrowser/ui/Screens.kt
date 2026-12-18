@@ -124,7 +124,11 @@ fun HomeScreen(onSearch: () -> Unit, onOpen: (String) -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier.offset(y = offsetY.value.dp),
         ) {
-            HorizenMark(progress = progress.value, modifier = Modifier.size(152.dp), tint = c.text)
+            HorizenMark(
+                progress = progress.value,
+                modifier = Modifier.size(152.dp),
+                tint = if (c.dark) null else c.text,
+            )
         }
     }
     }

@@ -10,12 +10,12 @@
         <item name="android:windowActionModeOverlay">true</item>
     </style>
 
-    <!-- The Android 12+ system splash owns the first frame: the mark on the
-         night field, then the activity hands over to the animated Compose
-         splash (see ui/Splash.kt). -->
+    <!-- The Android 12+ system splash owns the first frame: the exact mark on
+         its own black field, then the activity hands over to the Compose splash
+         (see ui/Splash.kt). -->
     <style name="Theme.horiZen.Starting" parent="Theme.SplashScreen">
-        <item name="windowSplashScreenBackground">@color/horizen_night</item>
-        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_logo</item>
+        <item name="windowSplashScreenBackground">@color/horizen_black</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/logo_zen</item>
         <item name="windowSplashScreenAnimationDuration">320</item>
         <item name="postSplashScreenTheme">@style/Theme.horiZen</item>
     </style>
