@@ -97,6 +97,10 @@ fun TabSwitcher(
     frost: ImageBitmap? = null,
     /** Reports each card's preview bounds for the page-to-card hero. */
     onCardBounds: ((Long, androidx.compose.ui.geometry.Rect) -> Unit)? = null,
+    /** Downward card pull 0..1, so the page grows under the finger. */
+    onCardPull: ((Long, Float) -> Unit)? = null,
+    /** The pull was released or cancelled without committing. */
+    onCardPullCancel: (() -> Unit)? = null,
 ) {
     val c = LocalArc.current
     val reduceMotion = rememberReduceMotion()
@@ -118,6 +122,9 @@ fun TabSwitcher(
     }
     var grid by remember { mutableStateOf(false) }
     var selecting by remember { mutableStateOf(false) }
+    // Card pull-to-page state (horizontal fan only).
+    var pullTabId by remember { mutableStateOf<Long?>(null) }
+    var pullAmount by remember { mutableFloatStateOf(0f) }
     var selected by remember { mutableStateOf(emptySet<Long>()) }
     // Focused-card resize + slide-down transition on view switches.
     var animKey by remember { mutableIntStateOf(0) }
@@ -341,6 +348,29 @@ fun TabSwitcher(
                         },
                         onSwipeStart = {},
                         onBounds = { rect -> onCardBounds?.invoke(tab.id, rect) },
+                        onPull = { value ->
+                            pullTabId = tab.id
+                            pullAmount = value
+                            onCardPull?.invoke(tab.id, value)
+                        },
+                        onPullEnd = {
+                            val id = pullTabId
+                            if (id != null) {
+                                if (pullAmount > 0.35f) {
+                                    vm.selectTab(id)
+                                } else {
+                                    onCardPullCancel?.invoke()
+                                }
+                            }
+                            pullTabId = null
+                            pullAmount = 0f
+                        },
+                        onPullCancel = {
+                            val had = pullTabId != null
+                            pullTabId = null
+                            pullAmount = 0f
+                            if (had) onCardPullCancel?.invoke()
+                        },
                     )
                 }
             }
@@ -416,6 +446,12 @@ private fun TabCard(
     cardHeight: Dp? = null,
     /** Vertical stack: vertical scroll owns drags; dismiss with a horizontal swipe. */
     verticalStack: Boolean = false,
+    /** Downward drag progress 0..1, so the page can grow under the finger. */
+    onPull: ((Float) -> Unit)? = null,
+    /** The pull was released; the parent decides commit or spring back. */
+    onPullEnd: (() -> Unit)? = null,
+    /** The pull was cancelled (gesture lost). */
+    onPullCancel: (() -> Unit)? = null,
     onSelect: () -> Unit,
     onClose: () -> Unit,
     onToggleSelect: () -> Unit,
@@ -441,7 +477,6 @@ private fun TabCard(
         fastSpring(reduceMotion),
         label = "cardScale",
     )
-    val baseAlpha by animateFloatAsState(if (active) 1f else 0.68f, tween(220), label = "cardAlpha")
     // Stack fan: neighbours shrink, drop and fade behind the focused card.
     val stackScale by animateFloatAsState(
         (1f - 0.06f * stackDistance).coerceAtLeast(0.8f),
@@ -459,11 +494,6 @@ private fun TabCard(
         ),
         label = "stackShift",
     )
-    val stackAlpha by animateFloatAsState(
-        (1f - 0.12f * stackDistance).coerceAtLeast(0.45f),
-        tween(220),
-        label = "stackAlpha",
-    )
     val stackRotate by animateFloatAsState(
         (stackDistance * -2f).coerceIn(-8f, 8f),
         spatialSpring(reduceMotion),
@@ -473,6 +503,8 @@ private fun TabCard(
     // Drag tracking for the two vertical card gestures: up dismisses, down
     // focuses the tab (the same result as a tap).
     var drag by remember { mutableFloatStateOf(0f) }
+    // Downward pull that grows the card into the page.
+    var pullPx by remember { mutableFloatStateOf(0f) }
     // Horizontal dismiss (vertical stack and grid): left or right.
     var dragX by remember { mutableFloatStateOf(0f) }
     val dismiss = remember { Animatable(0f) }
@@ -517,7 +549,8 @@ private fun TabCard(
             .graphicsLayer {
                 scaleX = scale * focusScale * pressScale * stackScale
                 scaleY = scale * focusScale * pressScale * stackScale
-                alpha = baseAlpha * stackAlpha * (1f - dismiss.value)
+                // Cards stay opaque; depth is dimmed inside the card instead.
+                alpha = 1f - dismiss.value
                 translationX = dragX
                 translationY = drag - lift * dismiss.value + focusYpx + stackShiftPx
                 rotationZ = stackRotate
@@ -556,7 +589,18 @@ private fun TabCard(
                             onVerticalDrag = { change, amount ->
                                 change.consume()
                                 if (dismiss.value == 0f) {
-                                    drag = (drag + amount).coerceIn(-160f, 90f)
+                                    if (amount < 0f || drag < 0f) {
+                                        // Up: the existing lift-away dismiss.
+                                        drag = (drag + amount).coerceIn(-160f, 0f)
+                                    } else if (onPull != null) {
+                                        // Down: grow the card into the page
+                                        // under the finger instead of just
+                                        // sliding it.
+                                        pullPx = (pullPx + amount).coerceAtLeast(0f)
+                                        onPull?.invoke((pullPx / threshold).coerceIn(0f, 1f))
+                                    } else {
+                                        drag = (drag + amount).coerceIn(0f, 90f)
+                                    }
                                 }
                             },
                             onDragEnd = {
@@ -569,6 +613,11 @@ private fun TabCard(
                                         // Only after the card is actually gone.
                                         vm.showClearAllPrompt()
                                     }
+                                    pullPx > 0f -> {
+                                        pullPx = 0f
+                                        drag = 0f
+                                        onPullEnd?.invoke()
+                                    }
                                     drag >= threshold -> {
                                         drag = 0f
                                         onSelect()
@@ -576,7 +625,11 @@ private fun TabCard(
                                     else -> drag = 0f
                                 }
                             },
-                            onDragCancel = { drag = 0f },
+                            onDragCancel = {
+                                drag = 0f
+                                pullPx = 0f
+                                onPullCancel?.invoke()
+                            },
                         )
                     }
                 },
@@ -628,6 +681,19 @@ private fun TabCard(
                 GlassFill(dark = c.dark)
             }
             TabMiniature(tab)
+            // Depth dimming lives inside the card, so the card itself stays
+            // fully opaque (no backdrop bleeding through).
+            if (stackDistance > 0) {
+                Box(
+                    Modifier
+                        .matchParentSize()
+                        .background(
+                            Color.Black.copy(
+                                alpha = (0.10f * stackDistance).coerceAtMost(0.30f),
+                            ),
+                        ),
+                )
+            }
         }
     }
 }

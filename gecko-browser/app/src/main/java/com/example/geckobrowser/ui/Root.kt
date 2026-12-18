@@ -252,6 +252,10 @@ fun BrowserApp(
         // Preview-area bounds per tab, so the page snapshot can spring from
         // full screen into its card (and back out of the picked one).
         val cardBounds = remember { androidx.compose.runtime.mutableStateMapOf<Long, Rect>() }
+        // While a card is pulled down, the hero grows out of THAT card instead
+        // of the active tab's.
+        var heroOverride by remember { mutableStateOf<Long?>(null) }
+        val tabPullScope = rememberCoroutineScope()
         // CPU-blurred page thumbnail behind the stack: always ready, so no
         // sharp frame can show through while the hero shrinks.
         val stackThumb = vm.activeTab?.thumbnail
@@ -277,6 +281,7 @@ fun BrowserApp(
                 tabsAnim.animateTo(0f, spatialSpring(reduceMotion))
                 tabsVisible = false
                 vm.tabsScrubbing = false
+                heroOverride = null
             }
         }
 
@@ -411,6 +416,18 @@ fun BrowserApp(
                     vm = vm,
                     frost = pageFrost,
                     onCardBounds = { id, rect -> cardBounds[id] = rect },
+                    onCardPull = { id, value ->
+                        heroOverride = id
+                        tabPullScope.launch {
+                            tabsAnim.snapTo((1f - value).coerceIn(0f, 1f))
+                        }
+                    },
+                    onCardPullCancel = {
+                        tabPullScope.launch {
+                            tabsAnim.animateTo(1f, spatialSpring(reduceMotion))
+                            heroOverride = null
+                        }
+                    },
                     modifier = Modifier.graphicsLayer {
                         alpha = surfaceAlpha(tabsAnim.value)
                     },
@@ -419,7 +436,8 @@ fun BrowserApp(
                 // Hero: the page snapshot springs from full screen into its
                 // card preview (and back out of the picked tab on close).
                 // Non-active tabs keep their captured thumbnails.
-                val heroThumb = vm.activeTab?.thumbnail
+                val heroTabId = heroOverride ?: vm.activeId
+                val heroThumb = vm.tabs.firstOrNull { it.id == heroTabId }?.thumbnail
                 val heroImage = remember(heroThumb) { heroThumb?.asImageBitmap() }
                 if (heroImage != null) {
                     Image(
@@ -430,7 +448,7 @@ fun BrowserApp(
                             .fillMaxSize()
                             .graphicsLayer {
                                 val p = tabsAnim.value.coerceIn(0f, 1f)
-                                val end = cardBounds[vm.activeId]
+                                val end = cardBounds[heroTabId]
                                 if (end == null || end.width <= 0f || end.height <= 0f) {
                                     // Before the cards report bounds, stay as the
                                     // full page (no pop); once settled, step aside.
@@ -3371,26 +3389,6 @@ private fun BoxScope.NavPill(
 
     // The capsule leans a few dp toward the gesture and springs back, so the
     // navbar feels like it is being pulled rather than just read.
-    var nudgeTarget by remember { mutableStateOf(Offset.Zero) }
-    val nudgeX by animateFloatAsState(
-        nudgeTarget.x,
-        spatialSpring(reduceMotion),
-        label = "pillNudgeX",
-    )
-    val nudgeY by animateFloatAsState(
-        nudgeTarget.y,
-        spatialSpring(reduceMotion),
-        label = "pillNudgeY",
-    )
-    val maxNudge = with(density) { 7.dp.toPx() }
-    val onPillDrag: (Offset) -> Unit = { d ->
-        nudgeTarget = Offset(
-            (nudgeTarget.x + d.x * 0.12f).coerceIn(-maxNudge, maxNudge),
-            (nudgeTarget.y + d.y * 0.12f).coerceIn(-maxNudge, maxNudge),
-        )
-    }
-    val onPillDragEnd: () -> Unit = { nudgeTarget = Offset.Zero }
-
     // iOS-style "no history" shake, the same shape as a wrong-password field.
     val shakeX = remember { Animatable(0f) }
     val shakeScope = rememberCoroutineScope()
@@ -3444,7 +3442,6 @@ private fun BoxScope.NavPill(
     var tabVelocity by remember { mutableFloatStateOf(0f) }
     val tabPullThreshold = with(density) { 170.dp.toPx() }
     val onTabDrag: (Offset) -> Unit = { d ->
-        onPillDrag(d)
         if (tabsProgress != null && vm.overlay == Overlay.None && vm.tabs.isNotEmpty()) {
             if (!tabScrubActive) {
                 tabLastAt = SystemClock.uptimeMillis()
@@ -3466,7 +3463,6 @@ private fun BoxScope.NavPill(
         }
     }
     val onTabDragEnd: () -> Unit = {
-        onPillDragEnd()
         if (tabScrubActive) {
             // The discrete swipe-up (if recognized) has already set the
             // overlay; otherwise settle the stack back down.
@@ -3587,8 +3583,9 @@ private fun BoxScope.NavPill(
                 .alpha(homeAlpha)
                 // Gesture lean: a few dp toward the swipe, spring back on end.
                 .graphicsLayer {
-                    translationX = nudgeX + shakeX.value
-                    translationY = nudgeY
+                    // Only the no-history shake moves the pill; a per-drag lean
+                    // distorted hit-testing and broke gesture recognition.
+                    translationX = shakeX.value
                 }
                 .onGloballyPositioned { onBounds(it.boundsInWindow()) },
         ) {
@@ -3821,8 +3818,6 @@ private fun BoxScope.NavPill(
                             onSwipeDown = if (menuMorph || searchMorph) ({ vm.closeOverlay() }) else null,
                             onSwipeLeft = { if (vm.tabs.size > 1) { vm.switchTab(1); if (vm.hapticFeedback) haptics.performHapticFeedback(HapticFeedbackType.LongPress) } },
                             onSwipeRight = { if (vm.tabs.size > 1) { vm.switchTab(-1); if (vm.hapticFeedback) haptics.performHapticFeedback(HapticFeedbackType.LongPress) } },
-                            onDragDelta = onPillDrag,
-                            onDragEnd = onPillDragEnd,
                         ) {
                             // Boolean gate: the rotation itself is read in the
                             // draw phase, so the pill doesn't recompose per
@@ -3872,8 +3867,6 @@ private fun BoxScope.NavPill(
                             onSwipeLeft = forwardSwipe,
                             onSwipeRight = backSwipe,
                             strictHorizontal = true,
-                            onDragDelta = onPillDrag,
-                            onDragEnd = onPillDragEnd,
                         ) {
                             Glyph(Ico.chevronUp, c.text, size = 24.dp, strokeWidth = 2.2f)
                         }
@@ -3890,13 +3883,9 @@ private fun BoxScope.NavPill(
                     ) {
                         PillButton(
                             onClick = { vm.openExtensionMenu() },
-                            onDragDelta = onPillDrag,
-                            onDragEnd = onPillDragEnd,
                         ) { Glyph(Ico.puzzle, c.text, size = 24.dp, strokeWidth = 1.9f) }
                         PillButton(
                             onClick = { vm.openSettings() },
-                            onDragDelta = onPillDrag,
-                            onDragEnd = onPillDragEnd,
                         ) {
                             Glyph(Ico.cog, c.text, size = 24.dp, strokeWidth = 1.9f)
                         }
@@ -3909,8 +3898,6 @@ private fun BoxScope.NavPill(
                             onSwipeLeft = forwardSwipe,
                             onSwipeRight = backSwipe,
                             strictHorizontal = true,
-                            onDragDelta = onPillDrag,
-                            onDragEnd = onPillDragEnd,
                         ) {
                             Glyph(Ico.chevronUp, c.text, size = 24.dp, strokeWidth = 2.2f,
                                 modifier = Modifier.graphicsLayer { rotationZ = chevronAngle(progress.value) })
