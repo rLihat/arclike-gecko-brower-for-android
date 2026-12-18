@@ -162,15 +162,20 @@ release velocity. Drag down or tap the front card to go back.</p>
   const CARD_TOP = 96;
   const OPEN_DISTANCE = 240;
 
-  // Back cards only: the morphing page is the front card.
+  // Tabs: one is the live page, the rest are the cards fanned behind it.
+  const SITES = [
+    { title: 'The quiet web', accent: '#2f5c69' },
+    { title: 'Slow reading', accent: '#7a4f8a' },
+    { title: 'Field notes', accent: '#4f7a5a' },
+  ];
+  let currentSite = 0;
   const CARD_COUNT = 2;
-  const SITES = ['Field notes', 'Slow reading', 'The quiet web'];
   for (let i = 0; i < CARD_COUNT; i++) {
     const el = document.createElement('div');
     el.className = 'tab';
+    el.dataset.site = String((currentSite + i + 1) % SITES.length);
     el.innerHTML =
-      '<div class="t-head"><div class="t-fav"></div><div class="t-title">' +
-      SITES[(i + 1) % SITES.length] + '</div></div>' +
+      '<div class="t-head"><div class="t-fav"></div><div class="t-title"></div></div>' +
       '<div class="t-body"><div class="t-hero"></div>' +
       '<div class="t-line w70"></div><div class="t-line w46"></div>' +
       '<div class="t-row"><div class="t-ico"></div><div class="t-col">' +
@@ -180,6 +185,20 @@ release velocity. Drag down or tap the front card to go back.</p>
     stack.appendChild(el);
   }
   const cards = [...stack.children];
+
+  function paint() {
+    const site = SITES[currentSite];
+    page.style.setProperty('--accent', site.accent);
+    page.querySelector('.addr').textContent = site.title;
+    cards.forEach((el) => {
+      const s = SITES[+el.dataset.site];
+      el.querySelector('.t-head').style.background = s.accent;
+      el.querySelector('.t-title').textContent = s.title;
+      el.querySelector('.t-hero').style.background = s.accent;
+      el.querySelectorAll('.t-ico').forEach((ic) => ic.style.background = s.accent);
+    });
+  }
+  paint();
 
   let p = 0, v = 0, target = 0;
   let dragging = false, startY = 0, startP = 0, lastT = 0, releaseV = 0, raf = 0;
@@ -228,6 +247,9 @@ release velocity. Drag down or tap the front card to go back.</p>
       const dx = (PHONE_W - PHONE_W * cs) / 2 + side * depth * 20;
       el.style.transform = `translate3d(${dx}px, ${CARD_TOP + depth * 6}px, 0) scale(${cs})`;
       el.style.opacity = String(appear * (1 - depth * 0.18));
+      // Cards are only tappable once the stack is mostly open.
+      el.style.pointerEvents = pp > 0.5 ? 'auto' : 'none';
+      el.style.cursor = 'pointer';
     });
 
     // The pill never moves; it is the stable chrome while the cards fan.
@@ -262,6 +284,19 @@ release velocity. Drag down or tap the front card to go back.</p>
 
   page.addEventListener('click', () => {
     if (p < 0.5) return;
+    if (reduce) { p = 0; render(); } else springTo(0, -2);
+  });
+
+  // Tapping a preview card selects that tab: it becomes the page and the
+  // stack slides back into the live view.
+  stack.addEventListener('click', (e) => {
+    if (p < 0.5) return;
+    const card = e.target.closest('.tab');
+    if (!card) return;
+    const picked = +card.dataset.site;
+    card.dataset.site = String(currentSite);
+    currentSite = picked;
+    paint();
     if (reduce) { p = 0; render(); } else springTo(0, -2);
   });
 
