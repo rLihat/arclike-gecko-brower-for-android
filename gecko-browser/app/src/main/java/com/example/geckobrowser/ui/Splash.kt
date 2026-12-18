@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -47,7 +48,6 @@ import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.min
 import kotlin.math.sin
-import kotlin.math.sqrt
 
 /** horiZen night field; deliberately independent of the light/dark chrome. */
 val HorizenNight = Color(0xFF160C42)
@@ -56,27 +56,28 @@ val HorizenNight = Color(0xFF160C42)
 private val ringRadii = floatArrayOf(176f, 112f, 48f)
 private const val ringStroke = 32f
 
-/** One waterline ripple: y, stroke, amplitude, wavelength, alpha (512 units). */
+/** One reflection cut: y, thickness, amplitude, wavelength, phase (512 units). */
 private data class Ripple(
     val y: Float,
-    val stroke: Float,
+    val thickness: Float,
     val amplitude: Float,
     val wavelength: Float,
-    val alpha: Float,
+    val phase: Float,
 )
 
-/** Reflection rows under the horizon, fading with depth. */
+/** Ripple bands that chop the mirrored rings into water, fading with depth. */
 private val ripples = listOf(
-    Ripple(270f, 12f, 4f, 36f, 1.00f),
-    Ripple(283f, 9f, 6f, 30f, 0.95f),
-    Ripple(297f, 13f, 5f, 34f, 0.90f),
-    Ripple(313f, 9f, 7f, 28f, 0.82f),
-    Ripple(331f, 11f, 6f, 32f, 0.72f),
-    Ripple(351f, 8f, 6f, 26f, 0.62f),
-    Ripple(373f, 9f, 5f, 30f, 0.52f),
-    Ripple(397f, 7f, 4f, 24f, 0.42f),
-    Ripple(422f, 6f, 3f, 28f, 0.32f),
-    Ripple(446f, 5f, 2f, 22f, 0.22f),
+    Ripple(262f, 9f, 4f, 40f, 0.0f),
+    Ripple(279f, 8f, 6f, 33f, 1.3f),
+    Ripple(295f, 11f, 5f, 37f, 2.1f),
+    Ripple(313f, 8f, 7f, 29f, 0.7f),
+    Ripple(330f, 10f, 6f, 35f, 2.6f),
+    Ripple(349f, 7f, 6f, 27f, 1.1f),
+    Ripple(367f, 9f, 5f, 31f, 2.9f),
+    Ripple(387f, 7f, 5f, 25f, 0.4f),
+    Ripple(407f, 6f, 4f, 29f, 1.9f),
+    Ripple(429f, 5f, 3f, 23f, 0.9f),
+    Ripple(451f, 4f, 2f, 27f, 2.2f),
 )
 
 private val wordmarkGradient = Brush.linearGradient(
@@ -130,37 +131,58 @@ fun HorizenMark(
             )
         }
 
-        // Below: wavy reflection rows, fading with depth.
+        // Below: the rings mirrored and chopped by wavy ripple bands, so the
+        // reflection reads as broken water instead of stripes.
         val reflect = ((p - 0.30f) / 0.55f).coerceIn(0f, 1f)
         if (reflect <= 0f) return@Canvas
-        ripples.forEachIndexed { index, row ->
-            val dy = row.y - 256f
-            val halfWidth = sqrt((192f * 192f - dy * dy).coerceAtLeast(0f)) * 0.92f
-            if (halfWidth <= 0f) return@forEachIndexed
-            val path = Path()
-            val startX = cx - halfWidth * unit
-            val endX = cx + halfWidth * unit
-            val phase = if (index % 2 == 0) 0f else PI.toFloat()
-            val yBase = cy + dy * unit
-            val step = 6f * unit
-            var x = startX
-            var first = true
-            while (x <= endX) {
-                val angle = ((x - startX) / unit) / row.wavelength * 2f * PI.toFloat() + phase
-                val y = yBase + sin(angle) * row.amplitude * unit
-                if (first) {
-                    path.moveTo(x, y)
-                    first = false
-                } else {
-                    path.lineTo(x, y)
-                }
+        val rippleMask = Path()
+        val x0 = cx - 192f * unit
+        val x1 = cx + 192f * unit
+        val step = 6f * unit
+        ripples.forEach { row ->
+            val yBase = cy + (row.y - 256f) * unit
+            val top = ArrayList<Offset>()
+            val bottom = ArrayList<Offset>()
+            var x = x0
+            while (x <= x1) {
+                val t = (x - x0) / unit / row.wavelength * 2f * PI.toFloat() + row.phase
+                val topY = yBase + sin(t) * row.amplitude * unit +
+                    sin(t * 1.9f + row.phase * 1.7f) * row.amplitude * 0.45f * unit
+                val thickness = row.thickness * unit *
+                    (0.7f + 0.3f * sin(t * 1.25f + row.phase * 2.3f))
+                top.add(Offset(x, topY))
+                bottom.add(Offset(x, topY + thickness))
                 x += step
             }
-            drawPath(
-                path = path,
-                color = tint.copy(alpha = row.alpha * reflect),
-                style = Stroke(width = row.stroke * unit, cap = StrokeCap.Round),
-            )
+            top.forEachIndexed { i, point ->
+                if (i == 0) rippleMask.moveTo(point.x, point.y) else rippleMask.lineTo(point.x, point.y)
+            }
+            for (i in bottom.indices.reversed()) {
+                val point = bottom[i]
+                rippleMask.lineTo(point.x, point.y)
+            }
+            rippleMask.close()
+        }
+        clipPath(rippleMask) {
+            ringRadii.forEach { radius ->
+                val r = radius * unit
+                drawArc(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            tint.copy(alpha = 0.92f * reflect),
+                            tint.copy(alpha = 0.22f * reflect),
+                        ),
+                        startY = cy,
+                        endY = cy + 200f * unit,
+                    ),
+                    startAngle = 0f,
+                    sweepAngle = 180f,
+                    useCenter = false,
+                    topLeft = Offset(cx - r, cy - r),
+                    size = Size(r * 2f, r * 2f),
+                    style = Stroke(width = ringStroke * unit, cap = StrokeCap.Butt),
+                )
+            }
         }
     }
 }
