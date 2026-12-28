@@ -142,7 +142,7 @@ import com.example.geckobrowser.TabInfo
 import com.example.geckobrowser.downKindLabel
 import com.example.geckobrowser.formatBytes
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.snapshotFlow
+
 import kotlinx.coroutines.launch
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoView
@@ -3441,6 +3441,7 @@ private fun BoxScope.NavPill(
     var tabScrubActive by remember { mutableStateOf(false) }
     var tabLastAt by remember { mutableStateOf(0L) }
     var tabVelocity by remember { mutableFloatStateOf(0f) }
+    var pullTabId by remember { mutableStateOf<Long?>(null) }
     val tabPullThreshold = with(density) { 170.dp.toPx() }
     val onTabDrag: (Offset) -> Unit = { d ->
         if (tabsProgress != null && vm.overlay == Overlay.None && vm.tabs.isNotEmpty()) {
@@ -3497,18 +3498,6 @@ private fun BoxScope.NavPill(
             tabScrubActive = false
             tabPullDy = 0f
         }
-    }
-
-    // When a card pull morph finishes (tabsProgress returns to 0), release the
-    // switcher so the page shows cleanly. Kept as a separate effect so the hero
-    // can complete its spring before the switcher unmounts.
-    LaunchedEffect(Unit) {
-        snapshotFlow { tabsProgress.value }
-            .collect { value ->
-                if (value <= 0.01f && vm.tabsScrubbing) {
-                    vm.tabsScrubbing = false
-                }
-            }
     }
 
     // The one hoisted progress: taps, drags and back all write it. menuMorph /
