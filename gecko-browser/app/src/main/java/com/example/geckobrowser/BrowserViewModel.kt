@@ -5202,6 +5202,18 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     fun openNewTabSearch() = openSearch()
 
     fun selectTab(id: Long) {
+        selectTabPrepared(id)
+        closeOverlay()
+        expandPill()
+        persistTabs()
+    }
+
+    /**
+     * Selects [id] without closing the overlay. Used by the card pull morph so
+     * the hero can grow to full screen before the switcher unmounts - otherwise
+     * the tab appears to unload instead of morphing.
+     */
+    fun selectTabPrepared(id: Long) {
         if (!tabsManager.ids.contains(id)) return
         if (id == activeId) return
         captureActiveThumbnail()
@@ -5225,10 +5237,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         activeId = id
         markActiveWebExtensionTab(id)
         blockedCount = blockedByTab[id] ?: 0
-        closeOverlay()
-        expandPill()
         syncZoomForActive()
-        persistTabs()
     }
 
     fun closeTab(id: Long) {

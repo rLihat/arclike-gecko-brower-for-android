@@ -142,6 +142,7 @@ import com.example.geckobrowser.TabInfo
 import com.example.geckobrowser.downKindLabel
 import com.example.geckobrowser.formatBytes
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.snapshotFlow
 import kotlinx.coroutines.launch
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoView
@@ -3469,12 +3470,20 @@ private fun BoxScope.NavPill(
             val opened = vm.overlay == Overlay.Tabs
             // Progress units per second (upward finger = positive).
             val release = (-tabVelocity / tabPullThreshold).coerceIn(-12f, 12f)
-            // When the swipe commits, the overlay's LaunchedEffect springs
-            // tabsProgress from the scrubbed value to 1 - never a snap - and
-            // picks up this release velocity.
             if (opened) {
+                // Swipe-up into the switcher: overlay's LaunchedEffect springs
+                // tabsProgress from the scrubbed value to 1 - never a snap -
+                // and picks up this release velocity.
                 vm.tabReleaseVelocity = release.coerceAtLeast(0f)
             } else {
+                // Card pull from the main page: select the pulled tab, then let
+                // the hero morph complete before the switcher unmounts.
+                // Closing the overlay early makes the page appear to unload
+                // instead of growing out of the card.
+                val id = pullTabId
+                if (id != null) {
+                    vm.selectTabPrepared(id)
+                }
                 shakeScope.launch {
                     tabsProgress?.animateTo(
                         0f,
@@ -3482,11 +3491,24 @@ private fun BoxScope.NavPill(
                         initialVelocity = release,
                     )
                     vm.tabsScrubbing = false
+                    vm.closeOverlay()
                 }
             }
             tabScrubActive = false
             tabPullDy = 0f
         }
+    }
+
+    // When a card pull morph finishes (tabsProgress returns to 0), release the
+    // switcher so the page shows cleanly. Kept as a separate effect so the hero
+    // can complete its spring before the switcher unmounts.
+    LaunchedEffect(Unit) {
+        snapshotFlow { tabsProgress.value }
+            .collect { value ->
+                if (value <= 0.01f && vm.tabsScrubbing) {
+                    vm.tabsScrubbing = false
+                }
+            }
     }
 
     // The one hoisted progress: taps, drags and back all write it. menuMorph /
