@@ -590,7 +590,9 @@ private fun TabCard(
                                 change.consume()
                                 if (dismiss.value == 0f) {
                                     if (amount < 0f || drag < 0f) {
-                                        // Up: the existing lift-away dismiss.
+                                        // Swiping up cancels any in-progress pull
+                                        // and starts the lift-away dismiss drag.
+                                        pullPx = 0f
                                         drag = (drag + amount).coerceIn(-160f, 0f)
                                     } else if (onPull != null) {
                                         // Down: grow the card into the page
