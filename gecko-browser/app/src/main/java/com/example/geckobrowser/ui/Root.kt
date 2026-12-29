@@ -3424,7 +3424,7 @@ private fun BoxScope.NavPill(
         }
     }
     val backSwipe: () -> Unit = {
-        if (tab?.canGoBack == true) {
+        if (vm.activeTab?.canGoBack == true) {
             vm.navGesture(forward = false)
             if (vm.hapticFeedback) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
         } else {
@@ -3435,7 +3435,7 @@ private fun BoxScope.NavPill(
         }
     }
     val forwardSwipe: () -> Unit = {
-        if (tab?.canGoForward == true) {
+        if (vm.activeTab?.canGoForward == true) {
             vm.navGesture(forward = true)
             if (vm.hapticFeedback) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
         } else {
@@ -3867,10 +3867,9 @@ private fun BoxScope.NavPill(
                             onSwipeUp = { vm.openMenu() },
                             // Swipe-down dismiss is only for Menu and Search.
                             onSwipeDown = if (menuMorph || searchMorph) ({ vm.closeOverlay() }) else null,
-                            // Swipe left goes forward, swipe right goes back
-                            // (like turning pages in a book).
-                            onSwipeLeft = forwardSwipe,
-                            onSwipeRight = backSwipe,
+                            // Swipe left goes back, swipe right goes forward.
+                            onSwipeLeft = backSwipe,
+                            onSwipeRight = forwardSwipe,
                             strictHorizontal = true,
                         ) {
                             Glyph(Ico.chevronUp, c.text, size = 24.dp, strokeWidth = 2.2f)
@@ -3898,10 +3897,9 @@ private fun BoxScope.NavPill(
                             onClick = { vm.toggleMenu() },
                             onSwipeUp = { vm.openMenu() },
                             onSwipeDown = { vm.closeOverlay() },
-                            // Swipe left goes forward, swipe right goes back
-                            // (like turning pages in a book).
-                            onSwipeLeft = forwardSwipe,
-                            onSwipeRight = backSwipe,
+                            // Swipe left goes back, swipe right goes forward.
+                            onSwipeLeft = backSwipe,
+                            onSwipeRight = forwardSwipe,
                             strictHorizontal = true,
                         ) {
                             Glyph(Ico.chevronUp, c.text, size = 24.dp, strokeWidth = 2.2f,
