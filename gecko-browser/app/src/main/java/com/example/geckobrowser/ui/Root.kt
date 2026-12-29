@@ -872,6 +872,8 @@ private fun ChromeOverlay(
     backScrub: Animatable<Float, AnimationVector1D>? = null,
     backPop: Animatable<Float, AnimationVector1D>? = null,
     backTarget: BackTarget? = null,
+    /** Commit a card pull: select the tab, animate tabsProgress to 0f, close overlay. */
+    onCardPullCommit: ((Long) -> Unit)? = null,
 ) {
     val c = LocalArc.current
     val frostOn = LocalFrost.current
