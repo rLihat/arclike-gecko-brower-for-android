@@ -429,6 +429,13 @@ fun BrowserApp(
                             heroOverride = null
                         }
                     },
+                    onCardPullCommit = { id ->
+                        tabPullScope.launch {
+                            tabsAnim.animateTo(0f, spatialSpring(reduceMotion))
+                            vm.tabsScrubbing = false
+                            vm.closeOverlay()
+                        }
+                    },
                     modifier = Modifier.graphicsLayer {
                         alpha = surfaceAlpha(tabsAnim.value)
                     },
@@ -3469,7 +3476,6 @@ private fun BoxScope.NavPill(
             // The discrete swipe-up (if recognized) has already set the
             // overlay; otherwise settle the stack back down.
             val opened = vm.overlay == Overlay.Tabs
-            // Progress units per second (upward finger = positive).
             val release = (-tabVelocity / tabPullThreshold).coerceIn(-12f, 12f)
             if (opened) {
                 // Swipe-up into the switcher: overlay's LaunchedEffect springs
@@ -3477,23 +3483,9 @@ private fun BoxScope.NavPill(
                 // and picks up this release velocity.
                 vm.tabReleaseVelocity = release.coerceAtLeast(0f)
             } else {
-                // Card pull from the main page: select the pulled tab, then let
-                // the hero morph complete before the switcher unmounts.
-                // Closing the overlay early makes the page appear to unload
-                // instead of growing out of the card.
-                val id = pullTabId
-                if (id != null) {
-                    vm.selectTabPrepared(id)
-                }
-                shakeScope.launch {
-                    tabsProgress?.animateTo(
-                        0f,
-                        spatialSpring(reduceMotion),
-                        initialVelocity = release,
-                    )
-                    vm.tabsScrubbing = false
-                    vm.closeOverlay()
-                }
+                // Card pull from the main page is committed in onPullEnd via
+                // onCardPullCommit (selectTabPrepared + animateTo(0f) +
+                // closeOverlay). Nothing to do here.
             }
             tabScrubActive = false
             tabPullDy = 0f

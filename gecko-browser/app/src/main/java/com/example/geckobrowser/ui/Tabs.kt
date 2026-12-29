@@ -357,7 +357,12 @@ fun TabSwitcher(
                             val id = pullTabId
                             if (id != null) {
                                 if (pullAmount > 0.35f) {
-                                    vm.selectTab(id)
+                                    // Commit the pull: set the active tab, then let
+                                    // the hero morph complete before closing the
+                                    // switcher so the page doesn't appear to
+                                    // unload instead of morphing in.
+                                    vm.selectTabPrepared(id)
+                                    onCardPullCommit?.invoke(id)
                                 } else {
                                     onCardPullCancel?.invoke()
                                 }
@@ -616,9 +621,16 @@ private fun TabCard(
                                         vm.showClearAllPrompt()
                                     }
                                     pullPx > 0f -> {
+                                        val wasDraggingUp = drag < 0
                                         pullPx = 0f
                                         drag = 0f
-                                        onPullEnd?.invoke()
+                                        if (wasDraggingUp) {
+                                            // Swiped up while pulled down: cancel pull,
+                                            // don't select the tab.
+                                            onPullCancel?.invoke()
+                                        } else {
+                                            onPullEnd?.invoke()
+                                        }
                                     }
                                     drag >= threshold -> {
                                         drag = 0f
