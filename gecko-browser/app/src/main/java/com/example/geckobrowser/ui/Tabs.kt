@@ -622,16 +622,12 @@ private fun TabCard(
                                         // Only after the card is actually gone.
                                         vm.showClearAllPrompt()
                                     }
-                                    pullPx > 0f && drag < -threshold -> {
-                                        // Pulled down then swiped up past threshold:
-                                        // dismiss the card instead of cancelling the pull.
+                                    pullPx > 0f && drag < 0f -> {
+                                        // Pulled down then swiped up: cancel the pull
+                                        // and spring back to the card view.
                                         pullPx = 0f
                                         drag = 0f
-                                        scope.launch {
-                                            dismiss.animateTo(1f, fastSpring(reduceMotion))
-                                            onClose()
-                                            vm.showClearAllPrompt()
-                                        }
+                                        onPullCancel?.invoke()
                                     }
                                     pullPx > 0f -> {
                                         pullPx = 0f
