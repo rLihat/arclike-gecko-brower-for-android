@@ -3867,9 +3867,10 @@ private fun BoxScope.NavPill(
                             onSwipeUp = { vm.openMenu() },
                             // Swipe-down dismiss is only for Menu and Search.
                             onSwipeDown = if (menuMorph || searchMorph) ({ vm.closeOverlay() }) else null,
-                            // Swipe left goes back, swipe right goes forward.
-                            onSwipeLeft = backSwipe,
-                            onSwipeRight = forwardSwipe,
+                            // Swipe left goes forward, swipe right goes back
+                            // (like turning pages in a book).
+                            onSwipeLeft = forwardSwipe,
+                            onSwipeRight = backSwipe,
                             strictHorizontal = true,
                         ) {
                             Glyph(Ico.chevronUp, c.text, size = 24.dp, strokeWidth = 2.2f)
@@ -3897,9 +3898,10 @@ private fun BoxScope.NavPill(
                             onClick = { vm.toggleMenu() },
                             onSwipeUp = { vm.openMenu() },
                             onSwipeDown = { vm.closeOverlay() },
-                            // Swipe left goes back, swipe right goes forward.
-                            onSwipeLeft = backSwipe,
-                            onSwipeRight = forwardSwipe,
+                            // Swipe left goes forward, swipe right goes back
+                            // (like turning pages in a book).
+                            onSwipeLeft = forwardSwipe,
+                            onSwipeRight = backSwipe,
                             strictHorizontal = true,
                         ) {
                             Glyph(Ico.chevronUp, c.text, size = 24.dp, strokeWidth = 2.2f,
