@@ -101,6 +101,8 @@ fun TabSwitcher(
     onCardPull: ((Long, Float) -> Unit)? = null,
     /** The pull was released or cancelled without committing. */
     onCardPullCancel: (() -> Unit)? = null,
+    /** Commit the pull: select the tab and animate the hero to full screen. */
+    onCardPullCommit: ((Long) -> Unit)? = null,
 ) {
     val c = LocalArc.current
     val reduceMotion = rememberReduceMotion()
