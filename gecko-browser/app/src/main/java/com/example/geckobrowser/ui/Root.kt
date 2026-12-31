@@ -65,7 +65,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -890,13 +889,6 @@ private fun ChromeOverlay(
         val reduceMotion = rememberReduceMotion()
         // Edge-to-edge means the IME overlays us; lift the search sheet above it.
         val imeDp = with(density) { WindowInsets.ime.getBottom(this).toDp() }
-        val keyboardOpen = imeDp > 0.dp
-        // The IME inset animates both ways; a shrinking inset means the
-        // keyboard is on its way out, so the sheet should already be Menu-sized
-        // while it slides back down instead of growing on a separate spring.
-        var previousImeDp by remember { mutableFloatStateOf(0f) }
-        val keyboardClosing = imeDp.value < previousImeDp - 0.5f
-        SideEffect { previousImeDp = imeDp.value }
         val overlay = vm.overlay
         val open = overlay in sheetOverlays
 
@@ -937,9 +929,10 @@ private fun ChromeOverlay(
         // springs, not with p: Menu -> Settings grows the sheet while p stays 1
         // (A5) and predictive back shrinks it back the same way. Reduced motion
         // snaps to the same targets.
-        // Search reports its hugging content height, so a short suggestion
-        // list or an empty one never leaves a blank band in the sheet.
-        var searchContentH by remember { mutableFloatStateOf(0f) }
+        // Search is fixed-height like Menu (expanded is the only full-height
+        // case); its content never feeds back into the panel height, so
+        // opening the pill and typing cannot make the sheet jump or resize.
+        // The IME lift above (sheetLift) keeps the fixed panel above the keyboard.
         val endHeight = remember {
             Animatable(if (sheetFullHeight) screenH.value else screenH.value * 0.47f)
                 .apply { updateBounds(lowerBound = 0f) }
@@ -949,42 +942,15 @@ private fun ChromeOverlay(
         val endTopRadius = remember {
             Animatable(if (sheetFullHeight) 0f else 30f).apply { updateBounds(lowerBound = 0f) }
         }
-        LaunchedEffect(
-            sheetFullHeight, screenH, activeSheet, searchContentH, keyboardOpen, keyboardClosing,
-        ) {
-            val targetH = when {
-                sheetFullHeight -> screenH.value
-                // Only while typing: hug the content so no dead band sits above
-                // the keyboard. With the keyboard closed (or closing), Search
-                // keeps the same 47% height as Menu.
-                activeSheet == Overlay.Search && keyboardOpen && !keyboardClosing &&
-                    searchContentH > 0f ->
-                    searchContentH.coerceIn(120f, screenH.value * 0.47f)
-                else -> screenH.value * 0.47f
-            }
+        LaunchedEffect(sheetFullHeight, screenH) {
+            val targetH = if (sheetFullHeight) screenH.value else screenH.value * 0.47f
             val targetR = if (sheetFullHeight) 0f else 30f
-            // Search resizes with the keyboard and the suggestion list, so it
-            // gets a calm, non-bouncy spring instead of the spatial one.
-            val menuH = screenH.value * 0.47f
-            val heightSpec = if (activeSheet == Overlay.Search) {
-                androidx.compose.animation.core.spring<Float>(
-                    dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
-                    stiffness = 300f,
-                )
-            } else {
-                spatialSpring()
-            }
             if (reduceMotion) {
                 endHeight.snapTo(targetH)
                 endTopRadius.snapTo(targetR)
-            } else if (activeSheet == Overlay.Search && keyboardClosing) {
-                // Keyboard closing: already match Menu's height instead of
-                // growing while the sheet is also sliding back down.
-                endHeight.snapTo(targetH)
-                launch { endTopRadius.animateTo(targetR, heightSpec) }
             } else {
-                launch { endHeight.animateTo(targetH, heightSpec) }
-                launch { endTopRadius.animateTo(targetR, heightSpec) }
+                launch { endHeight.animateTo(targetH, spatialSpring()) }
+                launch { endTopRadius.animateTo(targetR, spatialSpring()) }
             }
         }
 
@@ -1119,7 +1085,6 @@ private fun ChromeOverlay(
                         if (overlay == Overlay.Search) searchAnchor = rect
                     },
                     onExpandedChange = { vm.searchExpanded = it },
-                    onContentHeight = { searchContentH = it.value },
                 )
             })
             Overlay.Menu -> ({ MenuSheet(vm) })

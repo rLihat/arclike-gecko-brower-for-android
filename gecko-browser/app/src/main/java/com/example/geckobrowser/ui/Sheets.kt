@@ -160,9 +160,6 @@ fun SearchSheet(
     // Tells the sheet's changer (chrome) when the expanded list is open, so the
     // sheet height and the pill hand-off stay in sync (58% → 78% of the screen).
     onExpandedChange: ((Boolean) -> Unit)? = null,
-    // Reports the hugging content height so the sheet can size itself to what
-    // is actually shown (no empty band under a short suggestion list).
-    onContentHeight: ((Dp) -> Unit)? = null,
 ) {
     val c = LocalArc.current
     val reduceMotion = rememberReduceMotion()
@@ -250,25 +247,13 @@ fun SearchSheet(
         }
     }
 
-    val density = LocalDensity.current
+    // The panel height is fixed by ChromeOverlay (47%, or full when expanded);
+    // this content never reports a height back, so suggestions appearing or
+    // disappearing cannot resize or jump the sheet.
     Column(
         Modifier
-            // Hug the content unless the expanded tree owns the full sheet. The
-            // unbounded measure keeps the reported height independent of the
-            // panel's current (animating) height, so the sheet can grow into it.
-            .then(
-                if (expanded) {
-                    Modifier.fillMaxSize()
-                } else {
-                    Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true)
-                },
-            )
-            .padding(horizontal = 16.dp)
-            .onSizeChanged { size ->
-                if (!expanded) {
-                    onContentHeight?.invoke(with(density) { size.height.toDp() })
-                }
-            },
+            .fillMaxSize()
+            .padding(horizontal = 16.dp),
     ) {
         Box(
             Modifier
@@ -277,7 +262,8 @@ fun SearchSheet(
                 .swipeActions(onDown = { vm.closeOverlay() }),
         )
 
-        // Search suggestions appear above the field with an opaque background.
+        // Search suggestions appear above the field, on the same search-sheet
+        // background (no extra card/glass layer), growing upward from the field.
         AnimatedVisibility(
             visible = vm.suggestionsEnabled && rows.isNotEmpty() && !engineMenu && !expanded,
             enter = fadeIn(if (reduceMotion) snap<Float>() else fadeTween(160)) +
@@ -289,23 +275,20 @@ fun SearchSheet(
                 expandVertically(
                     animationSpec = if (reduceMotion) snap()
                     else spring(Motion.SPATIAL_DAMPING, Motion.SPATIAL_STIFFNESS),
-                    expandFrom = Alignment.Top,
+                    expandFrom = Alignment.Bottom,
                 ),
             exit = fadeOut(if (reduceMotion) snap<Float>() else fadeTween(110)) +
                 shrinkVertically(
                     animationSpec = if (reduceMotion) snap()
                     else spring(Motion.SPATIAL_DAMPING, Motion.SPATIAL_STIFFNESS),
-                    shrinkTowards = Alignment.Top,
+                    shrinkTowards = Alignment.Bottom,
                 ),
         ) {
             Column(
                 Modifier
                     .fillMaxWidth()
                     .heightIn(max = 320.dp)
-                    .verticalScroll(rememberScrollState())
-                    .then(rememberGlass(c.navSurface, fps = 15, maxEdge = 120, radius = 4))
-                    .clip(RoundedCornerShape(12.dp))
-                    .padding(bottom = 12.dp),
+                    .verticalScroll(rememberScrollState()),
             ) {
                 Spacer(Modifier.height(8.dp))
                 rows.forEach { row ->
