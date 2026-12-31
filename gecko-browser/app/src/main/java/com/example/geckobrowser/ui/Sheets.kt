@@ -303,8 +303,9 @@ fun SearchSheet(
                     .fillMaxWidth()
                     .heightIn(max = 320.dp)
                     .verticalScroll(rememberScrollState())
-                    .background(c.sheet)
-                    .clip(RoundedCornerShape(12.dp)),
+                    .then(rememberGlass(c.navSurface, fps = 15, maxEdge = 120, radius = 4))
+                    .clip(RoundedCornerShape(12.dp))
+                    .padding(bottom = 12.dp),
             ) {
                 Spacer(Modifier.height(8.dp))
                 rows.forEach { row ->
