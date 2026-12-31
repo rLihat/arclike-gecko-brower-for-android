@@ -929,10 +929,12 @@ private fun ChromeOverlay(
         // springs, not with p: Menu -> Settings grows the sheet while p stays 1
         // (A5) and predictive back shrinks it back the same way. Reduced motion
         // snaps to the same targets.
-        // Search is fixed-height like Menu (expanded is the only full-height
-        // case); its content never feeds back into the panel height, so
-        // opening the pill and typing cannot make the sheet jump or resize.
-        // The IME lift above (sheetLift) keeps the fixed panel above the keyboard.
+        // Search hugs its content: the panel height is snapped to the reported
+        // content height (capped at 47%), so the visible background is only as
+        // tall as what is shown. The panel bottom is lifted by the IME inset,
+        // so as suggestions grow the panel grows upward and the field/Spaces
+        // stay put on screen. Expanded is the only full-height case.
+        var searchContentH by remember { mutableFloatStateOf(0f) }
         val endHeight = remember {
             Animatable(if (sheetFullHeight) screenH.value else screenH.value * 0.47f)
                 .apply { updateBounds(lowerBound = 0f) }
@@ -942,12 +944,23 @@ private fun ChromeOverlay(
         val endTopRadius = remember {
             Animatable(if (sheetFullHeight) 0f else 30f).apply { updateBounds(lowerBound = 0f) }
         }
-        LaunchedEffect(sheetFullHeight, screenH) {
-            val targetH = if (sheetFullHeight) screenH.value else screenH.value * 0.47f
+        LaunchedEffect(sheetFullHeight, screenH, activeSheet, searchContentH) {
+            val hugSearch = activeSheet == Overlay.Search && !sheetFullHeight && searchContentH > 0f
+            val targetH = when {
+                sheetFullHeight -> screenH.value
+                hugSearch -> searchContentH.coerceIn(120f, screenH.value * 0.47f)
+                else -> screenH.value * 0.47f
+            }
             val targetR = if (sheetFullHeight) 0f else 30f
-            if (reduceMotion) {
+            if (reduceMotion || hugSearch) {
+                // Search tracks its content exactly (the suggestions' own
+                // expand animation drives the height), so no lag or jump.
                 endHeight.snapTo(targetH)
-                endTopRadius.snapTo(targetR)
+                if (reduceMotion) {
+                    endTopRadius.snapTo(targetR)
+                } else {
+                    launch { endTopRadius.animateTo(targetR, spatialSpring()) }
+                }
             } else {
                 launch { endHeight.animateTo(targetH, spatialSpring()) }
                 launch { endTopRadius.animateTo(targetR, spatialSpring()) }
@@ -1085,6 +1098,7 @@ private fun ChromeOverlay(
                         if (overlay == Overlay.Search) searchAnchor = rect
                     },
                     onExpandedChange = { vm.searchExpanded = it },
+                    onContentHeight = { searchContentH = it.value },
                 )
             })
             Overlay.Menu -> ({ MenuSheet(vm) })

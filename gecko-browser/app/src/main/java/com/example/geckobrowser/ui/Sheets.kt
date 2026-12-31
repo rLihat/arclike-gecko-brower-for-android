@@ -25,7 +25,6 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -163,6 +162,9 @@ fun SearchSheet(
     // Tells the sheet's changer (chrome) when the expanded list is open, so the
     // sheet height and the pill hand-off stay in sync (58% → 78% of the screen).
     onExpandedChange: ((Boolean) -> Unit)? = null,
+    // Reports the hugging content height; ChromeOverlay snaps the panel to it
+    // (capped), so the visible background is only as tall as shown content.
+    onContentHeight: ((Dp) -> Unit)? = null,
 ) {
     val c = LocalArc.current
     val reduceMotion = rememberReduceMotion()
@@ -252,19 +254,31 @@ fun SearchSheet(
         }
     }
 
-    // The panel height is fixed by ChromeOverlay (47%, or full when expanded);
-    // this content never reports a height back, so suggestions appearing or
-    // disappearing cannot resize the panel or jump the sheet.
-    BoxWithConstraints(
+    // The panel hugs this content height (capped at 47% in ChromeOverlay);
+    // this content reports its height back, snapped without a lagging spring,
+    // (snapped in ChromeOverlay, capped at 47%): the panel grows upward from
+    // the keyboard as suggestions appear, so field/Spaces stay put on screen.
+    // Cap suggestions to the panel budget minus the fixed bottom block.
+    val suggestionMaxH = (
+        androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp * 0.47f - 224.dp
+        ).coerceAtLeast(72.dp)
+    val density = LocalDensity.current
+    Column(
         Modifier
-            .fillMaxSize()
-            .padding(horizontal = 16.dp),
+            .then(
+                if (expanded) {
+                    Modifier.fillMaxSize()
+                } else {
+                    Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true)
+                },
+            )
+            .padding(horizontal = 16.dp)
+            .onSizeChanged { size ->
+                if (!expanded) {
+                    onContentHeight?.invoke(with(density) { size.height.toDp() })
+                }
+            },
     ) {
-        // Cap suggestions to the space left above the pinned bottom block
-        // (drag strip + field + essentials + Spaces). The list hugs its rows
-        // below this cap and scrolls internally beyond it.
-        val suggestionMaxH = (maxHeight - 224.dp).coerceAtLeast(72.dp)
-        Column(Modifier.fillMaxSize()) {
         Box(
             Modifier
                 .fillMaxWidth()
@@ -275,8 +289,8 @@ fun SearchSheet(
         // Suggestions above the field on the plain search-sheet background.
         // No rows (or feature off): not composed at all, height zero. With
         // rows: exactly their height (capped above), growing upward from the
-        // field. The weighted spacer below absorbs the difference, so the
-        // field and Spaces bar stay pinned above the keyboard either way.
+        // field. The panel (snapped to this content height in ChromeOverlay)
+        // grows upward with it; its bottom stays above the keyboard.
         AnimatedVisibility(
             visible = vm.suggestionsEnabled && rows.isNotEmpty() && !engineMenu && !expanded,
             enter = fadeIn(if (reduceMotion) snap<Float>() else fadeTween(160)) +
@@ -347,10 +361,6 @@ fun SearchSheet(
                         }
                     }
                 }
-
-        // Absorbs whatever panel space the suggestions did not take, pinning
-        // the field and everything below it to the bottom of the fixed panel.
-        if (!expanded) Spacer(Modifier.weight(1f))
 
         // Flat field: engine badge left, centred text, close at the right end.
         Row(
@@ -640,7 +650,6 @@ fun SearchSheet(
 
         // Breathing room so the last row never sits flush on the rounded edge.
         if (!expanded) Spacer(Modifier.height(10.dp))
-        }
     }
 }
 
