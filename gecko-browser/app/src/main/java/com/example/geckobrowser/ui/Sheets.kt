@@ -26,8 +26,10 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.graphics.graphicsLayer
@@ -262,75 +264,77 @@ fun SearchSheet(
                 .swipeActions(onDown = { vm.closeOverlay() }),
         )
 
-        // Search suggestions appear above the field, on the same search-sheet
-        // background (no extra card/glass layer), growing upward from the field.
-        AnimatedVisibility(
-            visible = vm.suggestionsEnabled && rows.isNotEmpty() && !engineMenu && !expanded,
-            enter = fadeIn(if (reduceMotion) snap<Float>() else fadeTween(160)) +
-                slideInVertically(
-                    initialOffsetY = { it / 2 },
-                    animationSpec = if (reduceMotion) snap()
-                    else spring(Motion.SPATIAL_DAMPING, Motion.SPATIAL_STIFFNESS),
-                ) +
-                expandVertically(
-                    animationSpec = if (reduceMotion) snap()
-                    else spring(Motion.SPATIAL_DAMPING, Motion.SPATIAL_STIFFNESS),
-                    expandFrom = Alignment.Bottom,
-                ),
-            exit = fadeOut(if (reduceMotion) snap<Float>() else fadeTween(110)) +
-                shrinkVertically(
-                    animationSpec = if (reduceMotion) snap()
-                    else spring(Motion.SPATIAL_DAMPING, Motion.SPATIAL_STIFFNESS),
-                    shrinkTowards = Alignment.Bottom,
-                ),
-        ) {
-            Column(
+        // Fixed suggestions viewport above the field. Its height comes from the
+        // weighted slot, never from the rows, so suggestions appearing or
+        // disappearing cannot resize the panel or move the field/Spaces bar.
+        // The list is bottom-anchored (reverseLayout): the first row sits right
+        // above the field on the plain search-sheet background, and swiping up
+        // reveals the rows above it.
+        if (!expanded) {
+            Box(
                 Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 320.dp)
-                    .verticalScroll(rememberScrollState()),
+                    .weight(1f),
             ) {
-                Spacer(Modifier.height(8.dp))
-                rows.forEach { row ->
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable { vm.submit(row.text) }
-                            .padding(horizontal = 12.dp, vertical = 11.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                AnimatedVisibility(
+                    visible = vm.suggestionsEnabled && rows.isNotEmpty() && !engineMenu,
+                    enter = fadeIn(if (reduceMotion) snap<Float>() else fadeTween(160)) +
+                        slideInVertically(
+                            initialOffsetY = { it / 4 },
+                            animationSpec = if (reduceMotion) snap()
+                            else spring(Motion.SPATIAL_DAMPING, Motion.SPATIAL_STIFFNESS),
+                        ),
+                    exit = fadeOut(if (reduceMotion) snap<Float>() else fadeTween(110)),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth(),
+                ) {
+                    LazyColumn(
+                        reverseLayout = true,
+                        modifier = Modifier.fillMaxSize(),
                     ) {
-                        when (row.kind) {
-                            0 -> SiteFavicon(row.favicon ?: engine.host, engine.name, 18.dp)
-                            1 -> SiteFavicon(row.favicon.orEmpty(), row.label.take(1), 22.dp)
-                            else -> SiteFavicon(row.favicon ?: engine.host, engine.name, 16.dp)
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                row.label,
-                                color = c.text,
-                                fontSize = 14.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            if (row.detail != null) {
-                                Spacer(Modifier.height(1.dp))
-                                Text(
-                                    row.detail,
-                                    color = c.muted,
-                                    fontSize = 11.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
+                        itemsIndexed(rows, key = { index, _ -> index }) { _, row ->
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable { vm.submit(row.text) }
+                                    .padding(horizontal = 12.dp, vertical = 11.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                when (row.kind) {
+                                    0 -> SiteFavicon(row.favicon ?: engine.host, engine.name, 18.dp)
+                                    1 -> SiteFavicon(row.favicon.orEmpty(), row.label.take(1), 22.dp)
+                                    else -> SiteFavicon(row.favicon ?: engine.host, engine.name, 16.dp)
+                                }
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        row.label,
+                                        color = c.text,
+                                        fontSize = 14.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    if (row.detail != null) {
+                                        Spacer(Modifier.height(1.dp))
+                                        Text(
+                                            row.detail,
+                                            color = c.muted,
+                                            fontSize = 11.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                                if (row.kind == 1) {
+                                    Glyph(Ico.clock, c.muted, size = 14.dp, strokeWidth = 1.8f)
+                                    Spacer(Modifier.width(8.dp))
+                                }
+                                Glyph(Ico.chevronLeft, c.muted, size = 15.dp, strokeWidth = 2f,
+                                    modifier = Modifier.rotate(180f))
                             }
                         }
-                        if (row.kind == 1) {
-                            Glyph(Ico.clock, c.muted, size = 14.dp, strokeWidth = 1.8f)
-                            Spacer(Modifier.width(8.dp))
-                        }
-                        Glyph(Ico.chevronLeft, c.muted, size = 15.dp, strokeWidth = 2f,
-                            modifier = Modifier.rotate(180f))
                     }
                 }
             }
