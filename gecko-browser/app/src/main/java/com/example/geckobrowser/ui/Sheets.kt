@@ -183,10 +183,12 @@ fun SearchSheet(
     val clearAlpha = remember { Animatable(1f) }
     val clearScope = rememberCoroutineScope()
     LaunchedEffect(Unit) {
-        // Quickly opening/closing Search can dispose the field before layout;
-        // focus is a convenience, never a crash.
-        runCatching { focus.requestFocus() }
-        keyboard?.show()
+        if (vm.autoOpenKeyboard) {
+            // Quickly opening/closing Search can dispose the field before layout;
+            // focus is a convenience, never a crash.
+            runCatching { focus.requestFocus() }
+            keyboard?.show()
+        }
     }
 
     fun applyEdit(value: TextFieldValue) {
@@ -283,11 +285,16 @@ fun SearchSheet(
                     label = "suggestionFade",
                 )
                 if (showSuggestions || suggestionAlpha > 0.001f) {
+                    // Hug the row count (capped): with no suggestions nothing is
+                    // composed; with suggestions the list is exactly their height,
+                    // anchored to the field. The weighted slot above keeps the
+                    // field/Spaces positions fixed either way.
                     LazyColumn(
                         reverseLayout = true,
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
-                            .fillMaxSize()
+                            .fillMaxWidth()
+                            .heightIn(max = 320.dp)
                             .graphicsLayer {
                                 alpha = suggestionAlpha
                                 translationY = (1f - suggestionAlpha) * 24.dp.toPx()

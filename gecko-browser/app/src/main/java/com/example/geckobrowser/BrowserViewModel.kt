@@ -1278,6 +1278,15 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         prefs.edit().putBoolean("vertical_tab_stack", value).apply()
     }
 
+    /** Auto-focus the search field and open the keyboard when Search opens. */
+    var autoOpenKeyboard by mutableStateOf(prefs.getBoolean("auto_open_keyboard", true))
+        private set
+
+    fun updateAutoOpenKeyboard(value: Boolean) {
+        autoOpenKeyboard = value
+        prefs.edit().putBoolean("auto_open_keyboard", value).apply()
+    }
+
     var compactPill by mutableStateOf(false)
         private set
 

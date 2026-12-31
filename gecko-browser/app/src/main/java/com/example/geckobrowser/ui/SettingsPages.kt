@@ -599,6 +599,14 @@ private fun LookAndFeelPage(vm: BrowserViewModel) {
                 },
                 onClick = { vm.toggleHapticFeedback() },
             )
+            SettingsRow(
+                "Auto-open keyboard",
+                icon = { Glyph(Ico.search, c.text, size = 20.dp, strokeWidth = 1.9f) },
+                trailing = {
+                    ArcSwitch(vm.autoOpenKeyboard) { vm.updateAutoOpenKeyboard(it) }
+                },
+                onClick = { vm.updateAutoOpenKeyboard(!vm.autoOpenKeyboard) },
+            )
         }
         SectionLabel("Experimental")
         SettingsGroup {
