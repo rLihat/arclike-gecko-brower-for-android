@@ -276,22 +276,22 @@ fun SearchSheet(
                     .fillMaxWidth()
                     .weight(1f),
             ) {
-                AnimatedVisibility(
-                    visible = vm.suggestionsEnabled && rows.isNotEmpty() && !engineMenu,
-                    enter = fadeIn(if (reduceMotion) snap<Float>() else fadeTween(160)) +
-                        slideInVertically(
-                            initialOffsetY = { it / 4 },
-                            animationSpec = if (reduceMotion) snap()
-                            else spring(Motion.SPATIAL_DAMPING, Motion.SPATIAL_STIFFNESS),
-                        ),
-                    exit = fadeOut(if (reduceMotion) snap<Float>() else fadeTween(110)),
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth(),
-                ) {
+                val showSuggestions = vm.suggestionsEnabled && rows.isNotEmpty() && !engineMenu
+                val suggestionAlpha by animateFloatAsState(
+                    if (showSuggestions) 1f else 0f,
+                    if (reduceMotion) snap() else fadeTween(160),
+                    label = "suggestionFade",
+                )
+                if (showSuggestions || suggestionAlpha > 0.001f) {
                     LazyColumn(
                         reverseLayout = true,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                alpha = suggestionAlpha
+                                translationY = (1f - suggestionAlpha) * 24.dp.toPx()
+                            },
                     ) {
                         itemsIndexed(rows, key = { index, _ -> index }) { _, row ->
                             Row(
