@@ -25,6 +25,7 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -253,12 +254,17 @@ fun SearchSheet(
 
     // The panel height is fixed by ChromeOverlay (47%, or full when expanded);
     // this content never reports a height back, so suggestions appearing or
-    // disappearing cannot resize or jump the sheet.
-    Column(
+    // disappearing cannot resize the panel or jump the sheet.
+    BoxWithConstraints(
         Modifier
             .fillMaxSize()
             .padding(horizontal = 16.dp),
     ) {
+        // Cap suggestions to the space left above the pinned bottom block
+        // (drag strip + field + essentials + Spaces). The list hugs its rows
+        // below this cap and scrolls internally beyond it.
+        val suggestionMaxH = (maxHeight - 224.dp).coerceAtLeast(72.dp)
+        Column(Modifier.fillMaxSize()) {
         Box(
             Modifier
                 .fillMaxWidth()
@@ -266,40 +272,37 @@ fun SearchSheet(
                 .swipeActions(onDown = { vm.closeOverlay() }),
         )
 
-        // Fixed suggestions viewport above the field. Its height comes from the
-        // weighted slot, never from the rows, so suggestions appearing or
-        // disappearing cannot resize the panel or move the field/Spaces bar.
-        // The list is bottom-anchored (reverseLayout): the first row sits right
-        // above the field on the plain search-sheet background, and swiping up
-        // reveals the rows above it.
-        if (!expanded) {
-            Box(
-                Modifier
+        // Suggestions above the field on the plain search-sheet background.
+        // No rows (or feature off): not composed at all, height zero. With
+        // rows: exactly their height (capped above), growing upward from the
+        // field. The weighted spacer below absorbs the difference, so the
+        // field and Spaces bar stay pinned above the keyboard either way.
+        AnimatedVisibility(
+            visible = vm.suggestionsEnabled && rows.isNotEmpty() && !engineMenu && !expanded,
+            enter = fadeIn(if (reduceMotion) snap<Float>() else fadeTween(160)) +
+                slideInVertically(
+                    initialOffsetY = { it / 4 },
+                    animationSpec = if (reduceMotion) snap()
+                    else spring(Motion.SPATIAL_DAMPING, Motion.SPATIAL_STIFFNESS),
+                ) +
+                expandVertically(
+                    animationSpec = if (reduceMotion) snap()
+                    else spring(Motion.SPATIAL_DAMPING, Motion.SPATIAL_STIFFNESS),
+                    expandFrom = Alignment.Bottom,
+                ),
+            exit = fadeOut(if (reduceMotion) snap<Float>() else fadeTween(110)) +
+                shrinkVertically(
+                    animationSpec = if (reduceMotion) snap()
+                    else spring(Motion.SPATIAL_DAMPING, Motion.SPATIAL_STIFFNESS),
+                    shrinkTowards = Alignment.Bottom,
+                ),
+        ) {
+            LazyColumn(
+                reverseLayout = true,
+                modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f),
+                    .heightIn(max = suggestionMaxH),
             ) {
-                val showSuggestions = vm.suggestionsEnabled && rows.isNotEmpty() && !engineMenu
-                val suggestionAlpha by animateFloatAsState(
-                    if (showSuggestions) 1f else 0f,
-                    if (reduceMotion) snap() else fadeTween(160),
-                    label = "suggestionFade",
-                )
-                if (showSuggestions || suggestionAlpha > 0.001f) {
-                    // Hug the row count (capped): with no suggestions nothing is
-                    // composed; with suggestions the list is exactly their height,
-                    // anchored to the field. The weighted slot above keeps the
-                    // field/Spaces positions fixed either way.
-                    LazyColumn(
-                        reverseLayout = true,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                            .heightIn(max = 320.dp)
-                            .graphicsLayer {
-                                alpha = suggestionAlpha
-                                translationY = (1f - suggestionAlpha) * 24.dp.toPx()
-                            },
-                    ) {
                         itemsIndexed(rows, key = { index, _ -> index }) { _, row ->
                             Row(
                                 Modifier
@@ -344,8 +347,10 @@ fun SearchSheet(
                         }
                     }
                 }
-            }
-        }
+
+        // Absorbs whatever panel space the suggestions did not take, pinning
+        // the field and everything below it to the bottom of the fixed panel.
+        if (!expanded) Spacer(Modifier.weight(1f))
 
         // Flat field: engine badge left, centred text, close at the right end.
         Row(
@@ -635,6 +640,7 @@ fun SearchSheet(
 
         // Breathing room so the last row never sits flush on the rounded edge.
         if (!expanded) Spacer(Modifier.height(10.dp))
+        }
     }
 }
 
