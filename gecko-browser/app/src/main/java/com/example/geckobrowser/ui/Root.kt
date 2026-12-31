@@ -3789,10 +3789,10 @@ private fun BoxScope.NavPill(
                                         } else {
                                             tween(150)
                                         }
-                                    (slideInHorizontally(animationSpec = slide) { it / 3 } +
+                                    (slideInVertically(animationSpec = slide) { it / 3 } +
                                         fadeIn(animationSpec = fade) +
                                         scaleIn(initialScale = 0.7f, animationSpec = scaleSpec)) togetherWith
-                                        (slideOutHorizontally(animationSpec = slide) { -it / 3 } +
+                                        (slideOutVertically(animationSpec = slide) { -it / 3 } +
                                             fadeOut(animationSpec = fade) +
                                             scaleOut(targetScale = 0.7f, animationSpec = scaleSpec))
                                 },

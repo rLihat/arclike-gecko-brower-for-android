@@ -277,6 +277,81 @@ fun SearchSheet(
                 .swipeActions(onDown = { vm.closeOverlay() }),
         )
 
+        // Search suggestions appear above the field with an opaque background.
+        AnimatedVisibility(
+            visible = vm.suggestionsEnabled && rows.isNotEmpty() && !engineMenu && !expanded,
+            enter = fadeIn(if (reduceMotion) snap<Float>() else fadeTween(160)) +
+                slideInVertically(
+                    initialOffsetY = { it / 2 },
+                    animationSpec = if (reduceMotion) snap()
+                    else spring(Motion.SPATIAL_DAMPING, Motion.SPATIAL_STIFFNESS),
+                ) +
+                expandVertically(
+                    animationSpec = if (reduceMotion) snap()
+                    else spring(Motion.SPATIAL_DAMPING, Motion.SPATIAL_STIFFNESS),
+                    expandFrom = Alignment.Top,
+                ),
+            exit = fadeOut(if (reduceMotion) snap<Float>() else fadeTween(110)) +
+                shrinkVertically(
+                    animationSpec = if (reduceMotion) snap()
+                    else spring(Motion.SPATIAL_DAMPING, Motion.SPATIAL_STIFFNESS),
+                    shrinkTowards = Alignment.Top,
+                ),
+        ) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 320.dp)
+                    .verticalScroll(rememberScrollState())
+                    .background(c.sheet)
+                    .clip(RoundedCornerShape(12.dp)),
+            ) {
+                Spacer(Modifier.height(8.dp))
+                rows.forEach { row ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { vm.submit(row.text) }
+                            .padding(horizontal = 12.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        when (row.kind) {
+                            0 -> SiteFavicon(row.favicon ?: engine.host, engine.name, 18.dp)
+                            1 -> SiteFavicon(row.favicon.orEmpty(), row.label.take(1), 22.dp)
+                            else -> SiteFavicon(row.favicon ?: engine.host, engine.name, 16.dp)
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                row.label,
+                                color = c.text,
+                                fontSize = 14.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (row.detail != null) {
+                                Spacer(Modifier.height(1.dp))
+                                Text(
+                                    row.detail,
+                                    color = c.muted,
+                                    fontSize = 11.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        if (row.kind == 1) {
+                            Glyph(Ico.clock, c.muted, size = 14.dp, strokeWidth = 1.8f)
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        Glyph(Ico.chevronLeft, c.muted, size = 15.dp, strokeWidth = 2f,
+                            modifier = Modifier.rotate(180f))
+                    }
+                }
+            }
+        }
+
         // Flat field: engine badge left, centred text, close at the right end.
         Row(
             Modifier
@@ -563,80 +638,6 @@ fun SearchSheet(
             }
         }
 
-        // Nothing to suggest (or the feature is off): the whole block collapses.
-        // It is content-sized and capped, so a short list never reserves the
-        // rest of the sheet.
-        AnimatedVisibility(
-            visible = vm.suggestionsEnabled && rows.isNotEmpty() && !engineMenu && !expanded,
-            enter = fadeIn(if (reduceMotion) snap<Float>() else fadeTween(160)) +
-                slideInVertically(
-                    initialOffsetY = { it / 2 },
-                    animationSpec = if (reduceMotion) snap()
-                    else spring(Motion.SPATIAL_DAMPING, Motion.SPATIAL_STIFFNESS),
-                ) +
-                expandVertically(
-                    animationSpec = if (reduceMotion) snap()
-                    else spring(Motion.SPATIAL_DAMPING, Motion.SPATIAL_STIFFNESS),
-                    expandFrom = Alignment.Top,
-                ),
-            exit = fadeOut(if (reduceMotion) snap<Float>() else fadeTween(110)) +
-                shrinkVertically(
-                    animationSpec = if (reduceMotion) snap()
-                    else spring(Motion.SPATIAL_DAMPING, Motion.SPATIAL_STIFFNESS),
-                    shrinkTowards = Alignment.Top,
-                ),
-        ) {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 320.dp)
-                    .verticalScroll(rememberScrollState()),
-            ) {
-                Spacer(Modifier.height(8.dp))
-                rows.forEach { row ->
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable { vm.submit(row.text) }
-                            .padding(horizontal = 12.dp, vertical = 11.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        when (row.kind) {
-                            0 -> SiteFavicon(row.favicon ?: engine.host, engine.name, 18.dp)
-                            1 -> SiteFavicon(row.favicon.orEmpty(), row.label.take(1), 22.dp)
-                            else -> SiteFavicon(row.favicon ?: engine.host, engine.name, 16.dp)
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                row.label,
-                                color = c.text,
-                                fontSize = 14.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            if (row.detail != null) {
-                                Spacer(Modifier.height(1.dp))
-                                Text(
-                                    row.detail,
-                                    color = c.muted,
-                                    fontSize = 11.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                        if (row.kind == 1) {
-                            Glyph(Ico.clock, c.muted, size = 14.dp, strokeWidth = 1.8f)
-                            Spacer(Modifier.width(8.dp))
-                        }
-                        Glyph(Ico.chevronLeft, c.muted, size = 15.dp, strokeWidth = 2f,
-                            modifier = Modifier.rotate(180f))
-                    }
-                }
-            }
-        }
         // Breathing room so the last row never sits flush on the rounded edge.
         if (!expanded) Spacer(Modifier.height(10.dp))
     }
